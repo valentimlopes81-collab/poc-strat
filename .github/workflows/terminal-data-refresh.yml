@@ -41,7 +41,7 @@ jobs:
           python -m pip install -q \
             openbb-core==2.0.1 openbb-cboe==2.0.0 openbb-cftc==2.0.0 \
             openbb-federal-reserve==2.0.0 openbb-derivatives==2.0.0 \
-            openbb-equity==2.0.0 pandas
+            openbb-equity==2.0.0 openbb-yfinance==2.1.0 pandas
 
       - name: Export terminal data
         run: python backtest/quant/export_terminal_data.py
@@ -54,6 +54,18 @@ jobs:
         working-directory: terminal
         # no npm install: the API functions have no dependencies
         run: node scripts/snapshot.mjs
+
+      - name: Refresh nq.json via Python fallback if the Cboe-direct JS path failed
+        # /api/nq (e por isso tambem o scripts/snapshot.mjs acima, que chama a
+        # mesma funcao) usa a Cboe sem fallback -- desde ~19-20/11 isso bloqueia
+        # com 403 tambem o IP destes runners, nao so o das sessoes cloud, e o
+        # nq.json ficava congelado indefinidamente. Recalcula-o com o mesmo
+        # caminho Python que ja tem fallback (Cboe -> yfinance). continue-on-error
+        # porque o crumb do yfinance tambem tem rate-limit -- se falhar, fica a
+        # versao que o snapshot.mjs escreveu (ou a anterior), nunca pior que antes.
+        working-directory: backtest/quant
+        continue-on-error: true
+        run: python refresh_nq_snapshot.py
 
       - name: Commit and push if changed
         run: |
