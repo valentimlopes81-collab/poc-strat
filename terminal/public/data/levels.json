@@ -1,10 +1,10 @@
 [
   {
     "asset": "NQ",
-    "as_of_utc": "2026-12-01T14:37:00Z",
-    "price": 27205.75,
-    "price_ref": "QQQ 660.825",
-    "price_qqq": 660.825,
+    "as_of_utc": "2026-12-01T14:39:00Z",
+    "price": 27226.5,
+    "price_ref": "QQQ 661.33 (estimado)",
+    "price_qqq": 661.33,
     "gex_total_b": 2.139,
     "gex_regime": "⚠️ Não confirmado hoje — último valor conhecido (30/11 18:34 UTC)",
     "dex_total_b": null,
@@ -22,14 +22,14 @@
     "vix": 21.13,
     "vix_change_pct": -3.8,
     "vix_reading": "Elevado/Cauteloso",
-    "bias": "⚠️ Sem GEX/Call Wall/Put Wall/zero-gamma frescos hoje — `nq_gex.py` falhou 2x com rate-limit no crumb do yfinance, por isso os níveis de 30/11 acima são só referência antiga, não confiar neles como se fossem de hoje. O que está confirmado fresco: regime (Hurst 90d) mean-reverting forte (0,61), sem mudança; Max Pain 655 QQQ (~26.966 NQ) e PCR 1,49 (chain fresca, via nq_options_levels.py, que não depende dos greeks); preço ~27.205,75 via futuros (NQ=F, independente da chain).",
-    "note": "Atualizado às 14:37 UTC. JOLTS (vagas de outubro) sai hoje, 10h ET — catalisador confirmado a vigiar esta tarde. VIX 21,13 (-3,8%), a aliviar da média 20d (-11,5% vs média).",
+    "bias": "⚠️ Preço rompeu o Call Wall de referência (660 QQQ/~27.223 NQ, de 30/11 — não confirmado hoje, 3ª falha de GEX fresco). Subiu de ~27.205,75 (14:37) para ~27.226,5 agora, ~3,5pts acima dessa zona.",
+    "note": "Atualizado às 14:39 UTC. Sem GEX de hoje para confirmar se o nível ainda é relevante — tratar com reserva.",
     "scenarios": [
-      "Sem walls/GEX de hoje confirmados — qualquer nível de opções do NQ citado agora é referência de 30/11, não leitura atual",
+      "Call Wall de referência (27.223) acabou de ser rompido — mas é zona stale de 30/11, não confirmada hoje",
       "JOLTS às 10h ET é o catalisador real a vigiar hoje, não qualquer nível de opções desatualizado",
       "Regime (Hurst 90d) continua mean-reverting forte, sem sinal de mudança de carácter"
     ],
-    "confirmation": "Sem GEX/walls frescos, não há nível de opções para usar como confirmação hoje — tratar apenas o price action e a reação ao JOLTS (10h ET)."
+    "confirmation": "Fecho de 5m acima de 27.223 (Call Wall de referência, stale) como critério de referência — nunca sinal de entrada isolado, e a zona em si não está confirmada hoje."
   },
   {
     "asset": "BTC",
