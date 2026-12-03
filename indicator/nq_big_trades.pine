@@ -11,9 +11,19 @@ indicator("NQ Big Trades [volume aproximado]", shorttitle="NQ BigTrades", overla
 // desaparece só por a visualização mudar. O que isto faz é a mesma coisa que
 // os scripts "Big Trades" do TradingView fazem por baixo: usa o VOLUME da
 // vela (classificado comprador/vendedor pela regra do tick nas sub-velas,
-// igual ao NQ Order Flow) e destaca as velas cujo volume se destaca MUITO da
-// média recente -- é o proxy mais próximo de "entrou uma ordem grande" que
-// dá para ter sem feed de bid/ask a sério.
+// igual ao NQ Order Flow).
+// O que torna a deteção mais forte do que um limiar fixo:
+// 1) Z-SCORE em vez de "X vezes a média" -- adapta-se sozinho à volatilidade
+//    do próprio volume (um limiar fixo que funciona num dia de baixo volume
+//    dispara constantemente num dia de alto volume, e vice-versa).
+// 2) BASELINE POR HORA DO DIA (buckets de 30 min, UTC) -- o NQ tem volume
+//    sistematicamente mais alto na abertura e mais baixo de madrugada; sem
+//    isto, "grande" seria sempre relativo à média do dia inteiro, disparando
+//    sempre na abertura e nunca de madrugada. Agora "grande" significa
+//    "grande PARA ESTA HORA do dia", aprendido ao longo do histórico.
+// 3) PRINT ÚNICO vs ACUMULAÇÃO -- distingue um único print enorme dentro da
+//    vela (marcado "P") de volume que se foi acumulando aos poucos ao longo
+//    da vela toda (marcado "A") -- são leituras de mercado diferentes.
 // Pensado para usar junto com o teu POC Multi-TF: zona de golden pocket/POC
 // + divergência de RSI + uma bolha grande a confirmar (verde perto do fundo,
 // roxa perto do topo) é o tipo de confluência que descreveste.
@@ -22,8 +32,9 @@ g = "Resolução"
 ltf = input.timeframe("1", "Resolução de amostragem (sub-velas)", options=["1S","5S","15S","30S","1","3"], group=g, tooltip="Usada para classificar compra/venda dentro de cada vela (regra do tick: compara cada sub-vela com o fecho da anterior, não com a sua própria abertura). Cai para 1m automaticamente se deixar de ser menor que o TF do gráfico.")
 
 gb = "Big Trades"
-min_mult     = input.float(1.6, "Bolha a partir de X vezes a média de volume", minval=1.1, step=0.1, group=gb, tooltip="Quanto menor, mais bolhas aparecem (mais sensível). A média é suavizada e desfasada 1 vela (sem lookahead).")
-avg_len      = input.int(30, "Suavização da média (nº de velas)", minval=5, group=gb)
+z_threshold  = input.float(2.5, "Limiar (desvios-padrão acima da média da hora)", minval=1.0, step=0.1, group=gb, tooltip="Z-score: quantos desvios-padrão o volume desta vela está acima da média histórica PARA ESTA HORA DO DIA (não a média do dia todo). 2.5 ~ eventos no top ~1% para essa hora. Mais baixo = mais bolhas.")
+avg_len      = input.int(40, "Suavização da média/desvio por bucket horário", minval=10, group=gb, tooltip="Nº efetivo de velas (dessa mesma hora do dia) usado para calibrar a média/desvio-padrão de cada bucket de 30min.")
+print_ratio  = input.float(0.5, "Print único: 1 sub-vela com >= X% do volume da vela", minval=0.2, maxval=0.9, step=0.05, group=gb, tooltip="Se uma só sub-vela concentrar esta fração do volume total da vela, marca como 'P' (print único) em vez de 'A' (acumulação).")
 keep_bubbles = input.int(150, "Quantas bolhas manter no gráfico", minval=20, maxval=400, group=gb, tooltip="Apaga as mais antigas para não acumular milhares de labels.")
 
 gs = "Estilo"
@@ -37,9 +48,12 @@ bool ltf_invalid = timeframe.in_seconds(ltf) >= timeframe.in_seconds()
 effective_ltf = ltf_invalid ? "1" : ltf
 [ltfO, ltfC, ltfV] = request.security_lower_tf(syminfo.tickerid, effective_ltf, [open, close, volume])
 
+// classifica cada sub-vela pela regra do tick e guarda também a MAIOR sub-vela
+// individual (para distinguir "print único" de "acumulação").
 f_tick_delta() =>
     float buyVol = 0.0
     float sellVol = 0.0
+    float maxSingle = 0.0
     int n = array.size(ltfO)
     if n > 0
         float prevC = close[1]
@@ -56,21 +70,35 @@ f_tick_delta() =>
                 else
                     buyVol += v / 2
                     sellVol += v / 2
-    [buyVol, sellVol]
+                if v > maxSingle
+                    maxSingle := v
+    [buyVol, sellVol, maxSingle]
 
-[barBuy, barSell] = f_tick_delta()
+[barBuy, barSell, maxSingleVol] = f_tick_delta()
 float barTotal = barBuy + barSell
 float barDelta = barBuy - barSell
+bool isPrint = barTotal > 0 and maxSingleVol >= barTotal * print_ratio
 
-// ---- média suavizada, desfasada 1 vela (sem lookahead) ----
-var float avgVol = na
-float avgVolPrev = avgVol
-bool isBig = barTotal > 0 and not na(avgVolPrev) and avgVolPrev > 0 and barTotal >= avgVolPrev * min_mult
-avgVol := na(avgVol) ? barTotal : avgVol + (barTotal - avgVol) / avg_len
+// ---- baseline por bucket de 30 min do dia (UTC): média+desvio-padrão aprendidos ----
+// SÓ para essa hora, via EMA (Welford simplificado), desfasados 1 vela (sem lookahead).
+int bucketIdx = math.min(47, (hour(time, "UTC") * 60 + minute(time, "UTC")) / 30)
+var array<float> bucketMean = array.new_float(48, na)
+var array<float> bucketVar  = array.new_float(48, na)
+float m  = array.get(bucketMean, bucketIdx)
+float v2 = array.get(bucketVar, bucketIdx)
+float stdevEst = na(v2) ? na : math.sqrt(math.max(v2, 0))
+float zscore = (not na(m) and not na(stdevEst) and stdevEst > 0) ? (barTotal - m) / stdevEst : na
+bool isBig = not na(zscore) and zscore >= z_threshold
 
-// ---- tamanho da bolha conforme o múltiplo acima da média ----
-float multv = (isBig and avgVolPrev > 0) ? barTotal / avgVolPrev : 0.0
-string sz = multv >= min_mult * 3.0 ? size.huge : multv >= min_mult * 2.2 ? size.large : multv >= min_mult * 1.6 ? size.normal : size.small
+float alphaB = 1.0 / avg_len
+float newMean = na(m) ? barTotal : m + alphaB * (barTotal - m)
+float devB = barTotal - newMean
+float newVar = na(v2) ? devB * devB : v2 + alphaB * (devB * devB - v2)
+array.set(bucketMean, bucketIdx, newMean)
+array.set(bucketVar, bucketIdx, newVar)
+
+// ---- tamanho da bolha conforme o z-score ----
+string sz = not isBig ? size.small : zscore >= z_threshold * 2.0 ? size.huge : zscore >= z_threshold * 1.5 ? size.large : size.normal
 
 f_fmt(float v) =>
     string s = ""
@@ -89,9 +117,11 @@ if isBig
     float pad = (high - low) * pad_pct
     float anchorPrice = buyDominant ? low - pad : high + pad
     color c = buyDominant ? c_buy : c_sell
-    lb = label.new(bar_index, anchorPrice, show_number ? f_fmt(barTotal) : "", style=label.style_circle, color=color.new(c, 15), textcolor=color.white, size=sz)
+    string txt = (isPrint ? "P " : "A ") + (show_number ? f_fmt(barTotal) : "")
+    lb = label.new(bar_index, anchorPrice, txt, style=label.style_circle, color=color.new(c, 15), textcolor=color.white, size=sz)
     array.push(bubbles, lb)
     if array.size(bubbles) > keep_bubbles
         label.delete(array.shift(bubbles))
 
-alertcondition(isBig, title="Big trade detetado", message="{{ticker}}: volume de uma vela muito acima da média -- possível big trade")
+alertcondition(isBig, title="Big trade detetado", message="{{ticker}}: volume muito acima do normal para esta hora -- possível big trade")
+alertcondition(isBig and isPrint, title="Print único grande", message="{{ticker}}: um único print concentrou a maior parte do volume da vela")
