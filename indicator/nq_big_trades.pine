@@ -33,7 +33,7 @@ gb = "Big Trades"
 z_threshold  = input.float(1.8, "Limiar (desvios-padrão acima da média recente)", minval=0.8, step=0.1, group=gb, tooltip="Z-score sobre a janela móvel recente (não a hora do dia). Mais baixo = mais bolhas, mais sensível. 1.8-2.0 dá um fluxo utilizável ao vivo; sobe para 2.5+ se quiseres só os extremos.")
 lookback     = input.int(50, "Nº de velas da janela móvel", minval=15, group=gb, tooltip="Quantas velas recentes usar para calcular a média/desvio-padrão do volume. Mais baixo = reage mais depressa a mudanças de regime, mas mais ruidoso.")
 print_ratio  = input.float(0.5, "Print único: 1 sub-vela com >= X% do volume da vela", minval=0.2, maxval=0.9, step=0.05, group=gb, tooltip="Se uma só sub-vela concentrar esta fração do volume total da vela, marca como 'P' (print único) em vez de 'A' (acumulação).")
-cooldown_bars = input.int(4, "Mínimo de velas entre bolhas", minval=0, maxval=20, group=gb, tooltip="Durante um impulso forte, várias velas seguidas podem ter volume elevado -- isto evita uma bolha por cada uma, mostrando só a mais significativa do grupo (uma vela com z-score bem maior ainda assim 'furta' o cooldown).")
+cooldown_min  = input.float(5.0, "Mínimo de minutos entre bolhas", minval=0, step=0.5, group=gb, tooltip="Em minutos reais (não em nº de velas) -- assim o cooldown funciona igual em qualquer TF de gráfico. Durante um impulso forte, várias velas seguidas podem ter volume elevado; isto evita uma bolha por cada uma. Uma vela com z-score MUITO maior (1.6x+) ainda assim 'fura' o cooldown.")
 keep_bubbles = input.int(150, "Quantas bolhas manter no gráfico", minval=20, maxval=400, group=gb, tooltip="Apaga as mais antigas para não acumular milhares de labels.")
 
 gs = "Estilo"
@@ -78,20 +78,35 @@ float barTotal = barBuy + barSell
 float barDelta = barBuy - barSell
 bool isPrint = barTotal > 0 and maxSingleVol >= barTotal * print_ratio
 
+// ---- aviso: se a resolução de amostragem = resolução do gráfico, só há 1 sub-vela ----
+// por vela principal, e a distinção P/A deixa de ter sentido (fica sempre "P").
+// Acontece sobretudo em gráficos de 1m com a Resolução de amostragem também a "1".
+bool onlyOneSubBar = array.size(ltfO) <= 1
+var label warnLbl = na
+if barstate.islast
+    if onlyOneSubBar
+        warnLbl := na(warnLbl) ? label.new(bar_index, high, "", style=label.style_label_down, color=color.new(color.orange, 0), textcolor=color.white, size=size.small) : warnLbl
+        label.set_xy(warnLbl, bar_index, high)
+        label.set_text(warnLbl, "P/A não é fiável: baixa a Resolução de amostragem (ex. 30S/15S) abaixo do TF do gráfico")
+    else if not na(warnLbl)
+        label.delete(warnLbl)
+        warnLbl := na
+
 // ---- z-score sobre a janela móvel recente (converge em poucas horas, não semanas) ----
 float volMean = ta.sma(barTotal, lookback)
 float volStd  = ta.stdev(barTotal, lookback)
 float zscore = volStd > 0 ? (barTotal - volMean) / volStd : na
 bool rawBig = not na(zscore) and zscore >= z_threshold
 
-// ---- cooldown: só mostra a mais significativa de um grupo de velas seguidas ----
+// ---- cooldown em MINUTOS reais (não nº de velas) -- funciona igual em qualquer TF ----
 // (durante um impulso forte, várias velas seguidas costumam ter volume alto --
 // sem isto, cada uma dispara a sua bolha e ficam todas coladas/sobrepostas).
-// Uma vela bem mais extrema que a última bolha "fura" o cooldown na mesma.
+// Só uma vela bem mais extrema (1.6x+) que a última bolha "fura" o cooldown.
+int cooldownBars = math.max(1, math.round(cooldown_min * 60 / timeframe.in_seconds()))
 var int lastBubbleBar = na
 var float lastBubbleZ = na
-bool cooldownOver = na(lastBubbleBar) or (bar_index - lastBubbleBar) >= cooldown_bars
-bool clearlyBigger = not na(lastBubbleZ) and zscore >= lastBubbleZ * 1.3
+bool cooldownOver = na(lastBubbleBar) or (bar_index - lastBubbleBar) >= cooldownBars
+bool clearlyBigger = not na(lastBubbleZ) and zscore >= lastBubbleZ * 1.6
 bool isBig = rawBig and (cooldownOver or clearlyBigger)
 
 // ---- tamanho da bolha conforme o z-score ----
