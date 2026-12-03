@@ -33,6 +33,7 @@ gb = "Big Trades"
 z_threshold  = input.float(1.8, "Limiar (desvios-padrão acima da média recente)", minval=0.8, step=0.1, group=gb, tooltip="Z-score sobre a janela móvel recente (não a hora do dia). Mais baixo = mais bolhas, mais sensível. 1.8-2.0 dá um fluxo utilizável ao vivo; sobe para 2.5+ se quiseres só os extremos.")
 lookback     = input.int(50, "Nº de velas da janela móvel", minval=15, group=gb, tooltip="Quantas velas recentes usar para calcular a média/desvio-padrão do volume. Mais baixo = reage mais depressa a mudanças de regime, mas mais ruidoso.")
 print_ratio  = input.float(0.5, "Print único: 1 sub-vela com >= X% do volume da vela", minval=0.2, maxval=0.9, step=0.05, group=gb, tooltip="Se uma só sub-vela concentrar esta fração do volume total da vela, marca como 'P' (print único) em vez de 'A' (acumulação).")
+cooldown_bars = input.int(4, "Mínimo de velas entre bolhas", minval=0, maxval=20, group=gb, tooltip="Durante um impulso forte, várias velas seguidas podem ter volume elevado -- isto evita uma bolha por cada uma, mostrando só a mais significativa do grupo (uma vela com z-score bem maior ainda assim 'furta' o cooldown).")
 keep_bubbles = input.int(150, "Quantas bolhas manter no gráfico", minval=20, maxval=400, group=gb, tooltip="Apaga as mais antigas para não acumular milhares de labels.")
 
 gs = "Estilo"
@@ -81,7 +82,17 @@ bool isPrint = barTotal > 0 and maxSingleVol >= barTotal * print_ratio
 float volMean = ta.sma(barTotal, lookback)
 float volStd  = ta.stdev(barTotal, lookback)
 float zscore = volStd > 0 ? (barTotal - volMean) / volStd : na
-bool isBig = not na(zscore) and zscore >= z_threshold
+bool rawBig = not na(zscore) and zscore >= z_threshold
+
+// ---- cooldown: só mostra a mais significativa de um grupo de velas seguidas ----
+// (durante um impulso forte, várias velas seguidas costumam ter volume alto --
+// sem isto, cada uma dispara a sua bolha e ficam todas coladas/sobrepostas).
+// Uma vela bem mais extrema que a última bolha "fura" o cooldown na mesma.
+var int lastBubbleBar = na
+var float lastBubbleZ = na
+bool cooldownOver = na(lastBubbleBar) or (bar_index - lastBubbleBar) >= cooldown_bars
+bool clearlyBigger = not na(lastBubbleZ) and zscore >= lastBubbleZ * 1.3
+bool isBig = rawBig and (cooldownOver or clearlyBigger)
 
 // ---- tamanho da bolha conforme o z-score ----
 string sz = not isBig ? size.small : zscore >= z_threshold * 2.0 ? size.huge : zscore >= z_threshold * 1.5 ? size.large : size.normal
@@ -108,6 +119,8 @@ if isBig
     array.push(bubbles, lb)
     if array.size(bubbles) > keep_bubbles
         label.delete(array.shift(bubbles))
+    lastBubbleBar := bar_index
+    lastBubbleZ := zscore
 
 alertcondition(isBig, title="Big trade detetado", message="{{ticker}}: volume muito acima do normal recente -- possível big trade")
 alertcondition(isBig and isPrint, title="Print único grande", message="{{ticker}}: um único print concentrou a maior parte do volume da vela")
