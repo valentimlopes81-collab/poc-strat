@@ -1,0 +1,97 @@
+//@version=6
+indicator("NQ Big Trades [volume aproximado]", shorttitle="NQ BigTrades", overlay=true, max_labels_count=500, max_bars_back=5000)
+
+// ============================================================================
+// Bolhas de "big trades" diretamente no gráfico, no estilo dos indicadores
+// populares de order flow (tipo "Big Trades"/DeepCharts) -- tamanho e cor da
+// bolha conforme o volume da vela e se foi predominantemente comprador
+// (verde) ou vendedor (roxo), com o volume dentro da bolha.
+// IMPORTANTE: tal como no NQ Order Flow, isto não tem acesso a tamanhos de
+// ordens individuais reais (bid/ask tick-a-tick) -- essa parede do Pine não
+// desaparece só por a visualização mudar. O que isto faz é a mesma coisa que
+// os scripts "Big Trades" do TradingView fazem por baixo: usa o VOLUME da
+// vela (classificado comprador/vendedor pela regra do tick nas sub-velas,
+// igual ao NQ Order Flow) e destaca as velas cujo volume se destaca MUITO da
+// média recente -- é o proxy mais próximo de "entrou uma ordem grande" que
+// dá para ter sem feed de bid/ask a sério.
+// Pensado para usar junto com o teu POC Multi-TF: zona de golden pocket/POC
+// + divergência de RSI + uma bolha grande a confirmar (verde perto do fundo,
+// roxa perto do topo) é o tipo de confluência que descreveste.
+// ============================================================================
+g = "Resolução"
+ltf = input.timeframe("1", "Resolução de amostragem (sub-velas)", options=["1S","5S","15S","30S","1","3"], group=g, tooltip="Usada para classificar compra/venda dentro de cada vela (regra do tick: compara cada sub-vela com o fecho da anterior, não com a sua própria abertura). Cai para 1m automaticamente se deixar de ser menor que o TF do gráfico.")
+
+gb = "Big Trades"
+min_mult     = input.float(1.6, "Bolha a partir de X vezes a média de volume", minval=1.1, step=0.1, group=gb, tooltip="Quanto menor, mais bolhas aparecem (mais sensível). A média é suavizada e desfasada 1 vela (sem lookahead).")
+avg_len      = input.int(30, "Suavização da média (nº de velas)", minval=5, group=gb)
+keep_bubbles = input.int(150, "Quantas bolhas manter no gráfico", minval=20, maxval=400, group=gb, tooltip="Apaga as mais antigas para não acumular milhares de labels.")
+
+gs = "Estilo"
+c_buy       = input.color(color.rgb(38, 166, 90),  "Cor compra (delta positivo)", group=gs)
+c_sell      = input.color(color.rgb(156, 39, 176), "Cor venda (delta negativo)",  group=gs)
+show_number = input.bool(true, "Mostrar volume dentro da bolha", group=gs)
+pad_pct     = input.float(0.3, "Afastamento da vela (x range da vela)", minval=0.0, maxval=1.0, step=0.05, group=gs)
+
+// ---- amostragem à resolução fixa + regra do tick (mesma lógica do NQ Order Flow) ----
+bool ltf_invalid = timeframe.in_seconds(ltf) >= timeframe.in_seconds()
+effective_ltf = ltf_invalid ? "1" : ltf
+[ltfO, ltfC, ltfV] = request.security_lower_tf(syminfo.tickerid, effective_ltf, [open, close, volume])
+
+f_tick_delta() =>
+    float buyVol = 0.0
+    float sellVol = 0.0
+    int n = array.size(ltfO)
+    if n > 0
+        float prevC = close[1]
+        for i = 0 to n - 1
+            float c = array.get(ltfC, i)
+            float o = array.get(ltfO, i)
+            float v = array.get(ltfV, i)
+            if not na(c) and not na(v)
+                float refPrev = i == 0 ? (na(prevC) ? o : prevC) : array.get(ltfC, i - 1)
+                if c > refPrev
+                    buyVol += v
+                else if c < refPrev
+                    sellVol += v
+                else
+                    buyVol += v / 2
+                    sellVol += v / 2
+    [buyVol, sellVol]
+
+[barBuy, barSell] = f_tick_delta()
+float barTotal = barBuy + barSell
+float barDelta = barBuy - barSell
+
+// ---- média suavizada, desfasada 1 vela (sem lookahead) ----
+var float avgVol = na
+float avgVolPrev = avgVol
+bool isBig = barTotal > 0 and not na(avgVolPrev) and avgVolPrev > 0 and barTotal >= avgVolPrev * min_mult
+avgVol := na(avgVol) ? barTotal : avgVol + (barTotal - avgVol) / avg_len
+
+// ---- tamanho da bolha conforme o múltiplo acima da média ----
+float multv = (isBig and avgVolPrev > 0) ? barTotal / avgVolPrev : 0.0
+string sz = multv >= min_mult * 3.0 ? size.huge : multv >= min_mult * 2.2 ? size.large : multv >= min_mult * 1.6 ? size.normal : size.small
+
+f_fmt(float v) =>
+    string s = ""
+    if v >= 1000000
+        s := str.tostring(v / 1000000, "#.##") + "M"
+    else if v >= 1000
+        s := str.tostring(v / 1000, "#.#") + "K"
+    else
+        s := str.tostring(math.round(v))
+    s
+
+var array<label> bubbles = array.new_label()
+
+if isBig
+    bool buyDominant = barDelta >= 0
+    float pad = (high - low) * pad_pct
+    float anchorPrice = buyDominant ? low - pad : high + pad
+    color c = buyDominant ? c_buy : c_sell
+    lb = label.new(bar_index, anchorPrice, show_number ? f_fmt(barTotal) : "", style=label.style_circle, color=color.new(c, 15), textcolor=color.white, size=sz)
+    array.push(bubbles, lb)
+    if array.size(bubbles) > keep_bubbles
+        label.delete(array.shift(bubbles))
+
+alertcondition(isBig, title="Big trade detetado", message="{{ticker}}: volume de uma vela muito acima da média -- possível big trade")
