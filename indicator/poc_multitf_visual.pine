@@ -514,13 +514,21 @@ div_tf2 = input.timeframe("15", "TF 2", inline="mtf", group=gq)
 div_tf3 = input.timeframe("30", "TF 3", inline="mtf", group=gq, tooltip="Podem ser abaixo ou acima do TF do gráfico. Confluência = quantos destes divergem.")
 
 f_divs() =>
+    // Achatado em variáveis intermédias (um nível de chamada por linha) --
+    // a plataforma de backtest onde isto foi colado tem um limite proprio
+    // de "profundidade de chamadas aninhadas" dentro de request.security()
+    // que o Pine real não tem; isto evita esse limite sem mudar o resultado.
     float chg = ta.change(close)
-    float u = ta.rma(math.max(chg, 0), rsi_len)
-    float d = ta.rma(-math.min(chg, 0), rsi_len)
+    float chgUp = math.max(chg, 0)
+    float chgDn = -math.min(chg, 0)
+    float u = ta.rma(chgUp, rsi_len)
+    float d = ta.rma(chgDn, rsi_len)
     float r = d == 0 ? 100.0 : u == 0 ? 0.0 : 100.0 - 100.0 / (1.0 + u / d)
     float rlbr = r[lbR]
-    bool pl = not na(ta.pivotlow(r, lbL, lbR))
-    bool ph = not na(ta.pivothigh(r, lbL, lbR))
+    float plv = ta.pivotlow(r, lbL, lbR)
+    float phv = ta.pivothigh(r, lbL, lbR)
+    bool pl = not na(plv)
+    bool ph = not na(phv)
     int bpl = ta.barssince(pl[1])
     int bph = ta.barssince(ph[1])
     // mesmo filtro de balanço mínimo do bloco principal, para os TFs explícitos
@@ -528,15 +536,25 @@ f_divs() =>
     var float troughSincePHm = na
     float peakBetweenm   = peakSincePLm
     float troughBetweenm = troughSincePHm
-    peakSincePLm   := pl ? rlbr : (na(peakSincePLm)   ? r : math.max(peakSincePLm, r))
-    troughSincePHm := ph ? rlbr : (na(troughSincePHm) ? r : math.min(troughSincePHm, r))
-    bool rhl = rlbr > ta.valuewhen(pl, rlbr, 1) and bpl >= rgL and bpl <= rgU
-    bool pll = low[lbR] < ta.valuewhen(pl, low[lbR], 1)
-    bool swingOkBullM = min_swing <= 0 or (not na(peakBetweenm) and peakBetweenm - math.max(rlbr, ta.valuewhen(pl, rlbr, 1)) >= min_swing)
+    bool peakIsNaM = na(peakSincePLm)
+    bool troughIsNaM = na(troughSincePHm)
+    float peakMaxM = math.max(peakSincePLm, r)
+    float troughMinM = math.min(troughSincePHm, r)
+    peakSincePLm   := pl ? rlbr : (peakIsNaM ? r : peakMaxM)
+    troughSincePHm := ph ? rlbr : (troughIsNaM ? r : troughMinM)
+    float prevPivotRsiL = ta.valuewhen(pl, rlbr, 1)
+    float prevPivotLow  = ta.valuewhen(pl, low[lbR], 1)
+    float prevPivotRsiH = ta.valuewhen(ph, rlbr, 1)
+    float prevPivotHigh = ta.valuewhen(ph, high[lbR], 1)
+    bool rhl = rlbr > prevPivotRsiL and bpl >= rgL and bpl <= rgU
+    bool pll = low[lbR] < prevPivotLow
+    float maxRsiBull = math.max(rlbr, prevPivotRsiL)
+    bool swingOkBullM = min_swing <= 0 or (not na(peakBetweenm) and peakBetweenm - maxRsiBull >= min_swing)
     bool bull = pll and rhl and pl and swingOkBullM
-    bool rlh = rlbr < ta.valuewhen(ph, rlbr, 1) and bph >= rgL and bph <= rgU
-    bool phh = high[lbR] > ta.valuewhen(ph, high[lbR], 1)
-    bool swingOkBearM = min_swing <= 0 or (not na(troughBetweenm) and math.min(rlbr, ta.valuewhen(ph, rlbr, 1)) - troughBetweenm >= min_swing)
+    bool rlh = rlbr < prevPivotRsiH and bph >= rgL and bph <= rgU
+    bool phh = high[lbR] > prevPivotHigh
+    float minRsiBear = math.min(rlbr, prevPivotRsiH)
+    bool swingOkBearM = min_swing <= 0 or (not na(troughBetweenm) and minRsiBear - troughBetweenm >= min_swing)
     bool bear = phh and rlh and ph and swingOkBearM
     // volume relativo DESTE TF (volume aqui já é o do TF pedido via request.security)
     float volAvgM = ta.sma(volume, vol_lookback)
