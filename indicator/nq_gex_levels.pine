@@ -1,0 +1,109 @@
+//@version=6
+indicator("NQ GEX Levels", shorttitle="NQ GEX", overlay=true, max_lines_count=50, max_labels_count=50)
+
+// ============================================================================
+// Traz para o gráfico do TradingView os níveis derivados de opções (GEX) que
+// já calculas no teu terminal quant (Call Wall, Put Wall, Zero Gamma, Max
+// Pain, Gamma Wall 0DTE). O Pine não tem acesso a cadeias de opções
+// (OPRA/CBOE) -- isso é uma parede do sandbox do TradingView, não falta de
+// lógica -- por isso estes valores entram à mão, uma vez por
+// briefing/check (copia do quant_bias.md ou do terminal, ~10 segundos).
+// Isto NÃO calcula GEX -- só desenha o que já sabes, para não teres de saltar
+// para o terminal a meio do trade.
+// ============================================================================
+g = "Níveis de hoje (copia do teu briefing/terminal)"
+call_wall   = input.float(0.0, "Call Wall (NQ)", group=g, tooltip="Deixa a 0 para não desenhar.")
+put_wall    = input.float(0.0, "Put Wall (NQ)", group=g)
+zero_gamma  = input.float(0.0, "Zero Gamma (NQ)", group=g)
+max_pain    = input.float(0.0, "Max Pain (NQ)", group=g)
+dte0_wall   = input.float(0.0, "Gamma Wall 0DTE (NQ)", group=g, tooltip="Opcional -- o 'dte0_dominant' do teu terminal.")
+
+gr = "Regime"
+gex_regime = input.string("Positivo", "Regime GEX", options=["Positivo", "Negativo", "Desconhecido"], group=gr, tooltip="Positivo = pin/baixa vol (sombreado a verde). Negativo = volátil (sombreado a vermelho). Atualiza manualmente quando o regime mudar (vê o teu briefing/check horário).")
+
+gs = "Estilo"
+show_shading = input.bool(true, "Sombrear zona Put Wall <-> Call Wall", group=gs)
+line_width   = input.int(2, "Espessura das linhas", minval=1, maxval=4, group=gs)
+c_call  = input.color(color.rgb(239, 83, 80),  "Cor Call Wall", group=gs)
+c_put   = input.color(color.rgb(38, 166, 154), "Cor Put Wall", group=gs)
+c_zg    = input.color(color.rgb(255, 193, 7),  "Cor Zero Gamma", group=gs)
+c_mp    = input.color(color.rgb(156, 39, 176), "Cor Max Pain", group=gs)
+c_dte0  = input.color(color.rgb(120, 120, 120),"Cor Gamma Wall 0DTE", group=gs)
+
+var line  l_call=na
+var label lb_call=na
+var line  l_put=na
+var label lb_put=na
+var line  l_zg=na
+var label lb_zg=na
+var line  l_mp=na
+var label lb_mp=na
+var line  l_dte0=na
+var label lb_dte0=na
+
+if barstate.islast
+    if call_wall > 0
+        l_call  := na(l_call) ? line.new(bar_index, call_wall, bar_index+1, call_wall, color=c_call, width=line_width, style=line.style_dashed, extend=extend.right) : l_call
+        lb_call := na(lb_call) ? label.new(bar_index+1, call_wall, "Call Wall " + str.tostring(call_wall, format.mintick), style=label.style_label_left, color=color.new(c_call,80), textcolor=c_call, size=size.small) : lb_call
+        line.set_xy1(l_call, bar_index, call_wall)
+        line.set_xy2(l_call, bar_index+1, call_wall)
+        label.set_xy(lb_call, bar_index+1, call_wall)
+    else if not na(l_call)
+        line.delete(l_call)
+        label.delete(lb_call)
+        l_call := na
+        lb_call := na
+    if put_wall > 0
+        l_put  := na(l_put) ? line.new(bar_index, put_wall, bar_index+1, put_wall, color=c_put, width=line_width, style=line.style_dashed, extend=extend.right) : l_put
+        lb_put := na(lb_put) ? label.new(bar_index+1, put_wall, "Put Wall " + str.tostring(put_wall, format.mintick), style=label.style_label_left, color=color.new(c_put,80), textcolor=c_put, size=size.small) : lb_put
+        line.set_xy1(l_put, bar_index, put_wall)
+        line.set_xy2(l_put, bar_index+1, put_wall)
+        label.set_xy(lb_put, bar_index+1, put_wall)
+    else if not na(l_put)
+        line.delete(l_put)
+        label.delete(lb_put)
+        l_put := na
+        lb_put := na
+    if zero_gamma > 0
+        l_zg  := na(l_zg) ? line.new(bar_index, zero_gamma, bar_index+1, zero_gamma, color=c_zg, width=line_width, style=line.style_dashed, extend=extend.right) : l_zg
+        lb_zg := na(lb_zg) ? label.new(bar_index+1, zero_gamma, "Zero Gamma " + str.tostring(zero_gamma, format.mintick), style=label.style_label_left, color=color.new(c_zg,80), textcolor=c_zg, size=size.small) : lb_zg
+        line.set_xy1(l_zg, bar_index, zero_gamma)
+        line.set_xy2(l_zg, bar_index+1, zero_gamma)
+        label.set_xy(lb_zg, bar_index+1, zero_gamma)
+    else if not na(l_zg)
+        line.delete(l_zg)
+        label.delete(lb_zg)
+        l_zg := na
+        lb_zg := na
+    if max_pain > 0
+        l_mp  := na(l_mp) ? line.new(bar_index, max_pain, bar_index+1, max_pain, color=c_mp, width=line_width, style=line.style_dotted, extend=extend.right) : l_mp
+        lb_mp := na(lb_mp) ? label.new(bar_index+1, max_pain, "Max Pain " + str.tostring(max_pain, format.mintick), style=label.style_label_left, color=color.new(c_mp,80), textcolor=c_mp, size=size.small) : lb_mp
+        line.set_xy1(l_mp, bar_index, max_pain)
+        line.set_xy2(l_mp, bar_index+1, max_pain)
+        label.set_xy(lb_mp, bar_index+1, max_pain)
+    else if not na(l_mp)
+        line.delete(l_mp)
+        label.delete(lb_mp)
+        l_mp := na
+        lb_mp := na
+    if dte0_wall > 0
+        l_dte0  := na(l_dte0) ? line.new(bar_index, dte0_wall, bar_index+1, dte0_wall, color=c_dte0, width=1, style=line.style_dotted, extend=extend.right) : l_dte0
+        lb_dte0 := na(lb_dte0) ? label.new(bar_index+1, dte0_wall, "Gamma Wall 0DTE " + str.tostring(dte0_wall, format.mintick), style=label.style_label_left, color=color.new(c_dte0,85), textcolor=c_dte0, size=size.tiny) : lb_dte0
+        line.set_xy1(l_dte0, bar_index, dte0_wall)
+        line.set_xy2(l_dte0, bar_index+1, dte0_wall)
+        label.set_xy(lb_dte0, bar_index+1, dte0_wall)
+    else if not na(l_dte0)
+        line.delete(l_dte0)
+        label.delete(lb_dte0)
+        l_dte0 := na
+        lb_dte0 := na
+
+// ---- sombreado da zona Put Wall <-> Call Wall, cor conforme o regime escolhido ----
+bgcolor(show_shading and call_wall > 0 and put_wall > 0 and close <= call_wall and close >= put_wall ? (gex_regime == "Positivo" ? color.new(color.green, 92) : gex_regime == "Negativo" ? color.new(color.red, 92) : color.new(color.gray, 94)) : na)
+
+// ---- alertas ----
+alertcondition(call_wall > 0 and ta.crossover(close, call_wall),  title="Cruzou Call Wall (cima)",  message="{{ticker}}: fechou acima do Call Wall")
+alertcondition(call_wall > 0 and ta.crossunder(close, call_wall), title="Cruzou Call Wall (baixo)", message="{{ticker}}: fechou abaixo do Call Wall (perdeu o nível)")
+alertcondition(put_wall > 0 and ta.crossunder(close, put_wall),   title="Cruzou Put Wall (baixo)",  message="{{ticker}}: fechou abaixo do Put Wall")
+alertcondition(put_wall > 0 and ta.crossover(close, put_wall),    title="Cruzou Put Wall (cima)",   message="{{ticker}}: recuperou o Put Wall")
+alertcondition(zero_gamma > 0 and ta.cross(close, zero_gamma),    title="Cruzou Zero Gamma",        message="{{ticker}}: cruzou o Zero Gamma (mudança de regime local)")
