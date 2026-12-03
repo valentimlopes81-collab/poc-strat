@@ -1,0 +1,529 @@
+//@version=6
+indicator("POC Multi-TF [visual] (Hub)", shorttitle="POC MTF Hub", overlay=true, max_lines_count=500, max_bars_back=5000)
+
+// ============================================================================
+// POC Multi-Timeframe — VERSÃO PARA O HUB DE BACKTEST. Só marcação de POCs
+// (histograma multi-período + trailing + Value Areas por sessão). Sem
+// divergências RSI, sem confluência multi-TF, sem webhook — essa parte usava
+// request.security() com lógica demasiado pesada e disparava o erro do Hub
+// "Nested request depth exceeds the Hub safety limit of 8". O ficheiro
+// original (indicador/poc_multitf_visual.pine), com tudo incluído, continua
+// intacto para usares no TradingView a sério.
+// POCs iguais em QUALQUER timeframe do gráfico. Histograma a partir de uma
+// resolução FIXA (request.security_lower_tf). Períodos CALENDAR: 1D, 2D, 3D,
+// 5D, 1W, 2W, 1M (fecham em fronteiras de calendário). Períodos TRAILING
+// (sufixo -T): mesmas durações, mas em janela rolante a partir de AGORA (sem
+// esperar fronteira de calendário) — mais densidade/"teia".
+// A "Resolução de amostragem" cai sozinha para 1m se alguma vez deixar de ser
+// menor que o TF do gráfico (ex.: desceste para 5m) — não precisas de a mudar.
+// ============================================================================
+g = "POC Multi-Timeframe"
+ltf       = input.timeframe("15", "Resolução de amostragem", options=["1", "3", "5", "15", "30", "60"], group=g, tooltip="Resolução fixa do histograma. Menor = mais preciso, menos alcance de histórico. Se alguma vez deixar de ser menor que o TF do gráfico, o script usa 1m automaticamente — não precisas de mudar isto ao trocar de TF.")
+bins      = input.int(24, "Bins do perfil de volume", minval=10, maxval=50, group=g)
+show_live = input.bool(true, "Mostrar POC do período ATUAL (tracejado)", group=g)
+
+gc = "Cores e espessura"
+c_calendar = input.color(color.rgb(156, 39, 176),  "Cor das POCs calendar (1D..1M)", group=gc)
+c_trailing = input.color(color.rgb(120, 120, 120), "Cor das POCs trailing (-T)",     group=gc)
+poc_width  = input.int(2, "Espessura das linhas", minval=1, maxval=4, group=gc)
+poc_transp = input.int(0, "Transparência (0 = opaca)", minval=0, maxval=90, group=gc)
+
+gd = "Períodos calendar (liga · quantos manter)"
+show_1d = input.bool(true, "1D", inline="1d", group=gd)
+keep_1d = input.int(15, "", inline="1d", group=gd)
+show_2d = input.bool(true, "2D", inline="2d", group=gd)
+keep_2d = input.int(10, "", inline="2d", group=gd)
+show_3d = input.bool(true, "3D", inline="3d", group=gd)
+keep_3d = input.int(8, "", inline="3d", group=gd)
+show_5d = input.bool(true, "5D", inline="5d", group=gd)
+keep_5d = input.int(8, "", inline="5d", group=gd)
+show_1w = input.bool(true, "1W", inline="1w", group=gd)
+keep_1w = input.int(8, "", inline="1w", group=gd)
+show_2w = input.bool(true, "2W", inline="2w", group=gd)
+keep_2w = input.int(6, "", inline="2w", group=gd)
+show_1m = input.bool(true, "1M", inline="1m", group=gd)
+keep_1m = input.int(6, "", inline="1m", group=gd)
+
+gt = "Períodos TRAILING (janela rolante, sem fecho de calendário — sufixo T)"
+show_1dt = input.bool(true, "1D-T", inline="1dt", group=gt)
+keep_1dt = input.int(6, "", inline="1dt", group=gt)
+show_2dt = input.bool(true, "2D-T", inline="2dt", group=gt)
+keep_2dt = input.int(6, "", inline="2dt", group=gt)
+show_3dt = input.bool(true, "3D-T", inline="3dt", group=gt)
+keep_3dt = input.int(6, "", inline="3dt", group=gt)
+show_5dt = input.bool(true, "5D-T", inline="5dt", group=gt)
+keep_5dt = input.int(6, "", inline="5dt", group=gt)
+show_1wt = input.bool(true, "1W-T", inline="1wt", group=gt)
+keep_1wt = input.int(6, "", inline="1wt", group=gt)
+show_2wt = input.bool(true, "2W-T", inline="2wt", group=gt)
+keep_2wt = input.int(6, "", inline="2wt", group=gt)
+show_1mt = input.bool(true, "1M-T", inline="1mt", group=gt)
+keep_1mt = input.int(6, "", inline="1mt", group=gt)
+
+// ---- POC de um bucket (histograma de volume) ----
+f_poc(array<float> px, array<float> vol, int nb) =>
+    float poc = na
+    int n = array.size(px)
+    if n > 0
+        float lo = array.min(px)
+        float hi = array.max(px)
+        float rng = hi - lo
+        if rng <= 0
+            poc := array.get(px, 0)
+        else
+            bv = array.new_float(nb, 0.0)
+            float bw = rng / nb
+            for i = 0 to n - 1
+                int idx = math.min(nb - 1, math.max(0, int((array.get(px, i) - lo) / bw)))
+                array.set(bv, idx, array.get(bv, idx) + array.get(vol, i))
+            poc := lo + (array.indexof(bv, array.max(bv)) + 0.5) * bw
+    poc
+
+// ---- Buckets + listas de desenhos (7 períodos) ----
+var array<float> b1d_px=array.new_float()
+var array<float> b1d_v=array.new_float()
+var array<line> l1d=array.new_line()
+var array<float> b2d_px=array.new_float()
+var array<float> b2d_v=array.new_float()
+var array<line> l2d=array.new_line()
+var array<float> b3d_px=array.new_float()
+var array<float> b3d_v=array.new_float()
+var array<line> l3d=array.new_line()
+var array<float> b5d_px=array.new_float()
+var array<float> b5d_v=array.new_float()
+var array<line> l5d=array.new_line()
+var array<float> b1w_px=array.new_float()
+var array<float> b1w_v=array.new_float()
+var array<line> l1w=array.new_line()
+var array<float> b2w_px=array.new_float()
+var array<float> b2w_v=array.new_float()
+var array<line> l2w=array.new_line()
+var array<float> b1m_px=array.new_float()
+var array<float> b1m_v=array.new_float()
+var array<line> l1m=array.new_line()
+
+// ---- Valores dos POCs fechados + flag "testado" ----
+var array<float> v1d=array.new_float()
+var array<bool> k1d=array.new_bool()
+var array<float> v2d=array.new_float()
+var array<bool> k2d=array.new_bool()
+var array<float> v3d=array.new_float()
+var array<bool> k3d=array.new_bool()
+var array<float> v5d=array.new_float()
+var array<bool> k5d=array.new_bool()
+var array<float> v1w=array.new_float()
+var array<bool> k1w=array.new_bool()
+var array<float> v2w=array.new_float()
+var array<bool> k2w=array.new_bool()
+var array<float> v1m=array.new_float()
+var array<bool> k1m=array.new_bool()
+
+// ---- Finaliza um período fechado: desenha a linha da POC e guarda o valor ----
+f_push(array<float> px, array<float> vol, array<line> lns, array<float> vals, array<bool> tst, color c, int keep) =>
+    float poc = f_poc(px, vol, bins)
+    if not na(poc)
+        ln = line.new(bar_index, poc, bar_index + 1, poc, color=color.new(c, poc_transp), width=poc_width, style=line.style_dotted, extend=extend.right)
+        array.push(lns, ln)
+        array.push(vals, poc)
+        array.push(tst, false)
+        if array.size(lns) > keep
+            line.delete(array.shift(lns))
+            array.shift(vals)
+            array.shift(tst)
+    array.clear(px)
+    array.clear(vol)
+
+// ---- Marca como "testado" qualquer POC que a barra atual atravessa ----
+f_mark(array<float> vals, array<bool> tst, float hi, float lo) =>
+    if array.size(vals) > 0
+        for i = 0 to array.size(vals) - 1
+            float lvl = array.get(vals, i)
+            if not na(lvl) and not array.get(tst, i) and lo <= lvl and hi >= lvl
+                array.set(tst, i, true)
+
+// ---- Amostras BRUTAS (tempo+preço+volume) para as janelas TRAILING ----
+var array<int>   rawT = array.new_int()
+var array<float> rawP = array.new_float()
+var array<float> rawV = array.new_float()
+MAX_LOOKBACK_MS = 32 * 86400000  // 32 dias em ms (cobre o 1M-T com folga)
+
+f_raw_push(int t, float p, float v) =>
+    array.push(rawT, t)
+    array.push(rawP, p)
+    array.push(rawV, v)
+
+f_raw_prune(int now) =>
+    while array.size(rawT) > 0 and now - array.get(rawT, 0) > MAX_LOOKBACK_MS
+        array.shift(rawT)
+        array.shift(rawP)
+        array.shift(rawV)
+
+// POC sobre a janela dos últimos `durMs` milissegundos a partir de `now`
+f_poc_trailing(int now, int durMs) =>
+    float pocv = na
+    int n = array.size(rawT)
+    if n > 0
+        int cutoff = now - durMs
+        tmpPx = array.new_float()
+        tmpV  = array.new_float()
+        for i = 0 to n - 1
+            if array.get(rawT, i) >= cutoff
+                array.push(tmpPx, array.get(rawP, i))
+                array.push(tmpV, array.get(rawV, i))
+        pocv := f_poc(tmpPx, tmpV, bins)
+    pocv
+
+// ---- Histórico empilhado das TRAILING (uma marca por vela fechada — "teia") ----
+var array<line>  ldt1d=array.new_line()
+var array<line>  ldt2d=array.new_line()
+var array<line>  ldt3d=array.new_line()
+var array<line>  ldt5d=array.new_line()
+var array<line>  ldt1w=array.new_line()
+var array<line>  ldt2w=array.new_line()
+var array<line>  ldt1m=array.new_line()
+
+f_push_val(float pocv, array<line> lns, color c, int keep) =>
+    if not na(pocv)
+        ln = line.new(bar_index, pocv, bar_index + 1, pocv, color=color.new(c, poc_transp), width=poc_width, style=line.style_dotted, extend=extend.right)
+        array.push(lns, ln)
+        if array.size(lns) > keep
+            line.delete(array.shift(lns))
+
+// ---- Acumula uma amostra (preço, volume) em todos os buckets ativos ----
+f_accum(float p, float v) =>
+    if show_1d
+        array.push(b1d_px, p)
+        array.push(b1d_v, v)
+    if show_2d
+        array.push(b2d_px, p)
+        array.push(b2d_v, v)
+    if show_3d
+        array.push(b3d_px, p)
+        array.push(b3d_v, v)
+    if show_5d
+        array.push(b5d_px, p)
+        array.push(b5d_v, v)
+    if show_1w
+        array.push(b1w_px, p)
+        array.push(b1w_v, v)
+    if show_2w
+        array.push(b2w_px, p)
+        array.push(b2w_v, v)
+    if show_1m
+        array.push(b1m_px, p)
+        array.push(b1m_v, v)
+
+// ---- Amostragem à resolução fixa ----
+bool ltf_invalid = timeframe.in_seconds(ltf) >= timeframe.in_seconds()
+effective_ltf = ltf_invalid ? "1" : ltf
+[ltfP, ltfV, ltfT] = request.security_lower_tf(syminfo.tickerid, effective_ltf, [hlc3, volume, time])
+
+if barstate.isconfirmed
+    // 0) marcar POCs que a barra atual atravessou (deixam de ser naked)
+    f_mark(v1d, k1d, high, low)
+    f_mark(v2d, k2d, high, low)
+    f_mark(v3d, k3d, high, low)
+    f_mark(v5d, k5d, high, low)
+    f_mark(v1w, k1w, high, low)
+    f_mark(v2w, k2w, high, low)
+    f_mark(v1m, k1m, high, low)
+    // 1) fechar os períodos que acabaram
+    if show_1d and timeframe.change("D")  and array.size(b1d_px) > 0
+        f_push(b1d_px, b1d_v, l1d, v1d, k1d, c_calendar, keep_1d)
+    if show_2d and timeframe.change("2D") and array.size(b2d_px) > 0
+        f_push(b2d_px, b2d_v, l2d, v2d, k2d, c_calendar, keep_2d)
+    if show_3d and timeframe.change("3D") and array.size(b3d_px) > 0
+        f_push(b3d_px, b3d_v, l3d, v3d, k3d, c_calendar, keep_3d)
+    if show_5d and timeframe.change("5D") and array.size(b5d_px) > 0
+        f_push(b5d_px, b5d_v, l5d, v5d, k5d, c_calendar, keep_5d)
+    if show_1w and timeframe.change("W")  and array.size(b1w_px) > 0
+        f_push(b1w_px, b1w_v, l1w, v1w, k1w, c_calendar, keep_1w)
+    if show_2w and timeframe.change("2W") and array.size(b2w_px) > 0
+        f_push(b2w_px, b2w_v, l2w, v2w, k2w, c_calendar, keep_2w)
+    if show_1m and timeframe.change("M")  and array.size(b1m_px) > 0
+        f_push(b1m_px, b1m_v, l1m, v1m, k1m, c_calendar, keep_1m)
+    // 2) acumular as amostras desta barra (calendar + brutas p/ trailing)
+    if not na(ltfP) and array.size(ltfP) > 0
+        for i = 0 to array.size(ltfP) - 1
+            float p = array.get(ltfP, i)
+            float v = na(ltfV) or array.size(ltfV) <= i ? na : array.get(ltfV, i)
+            int   t = na(ltfT) or array.size(ltfT) <= i ? na : array.get(ltfT, i)
+            if not na(p) and not na(v) and v > 0
+                f_accum(p, v)
+                if not na(t)
+                    f_raw_push(t, p, v)
+    f_raw_prune(time)
+
+// ---- POC do período ATUAL (ao vivo, tracejado) — um por período ----
+var line li_1d=na
+var line li_2d=na
+var line li_3d=na
+var line li_5d=na
+var line li_1w=na
+var line li_2w=na
+var line li_1m=na
+
+if show_1d and show_live and barstate.islast and array.size(b1d_px) > 0
+    float p = f_poc(b1d_px, b1d_v, bins)
+    if not na(p)
+        li_1d := na(li_1d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1d
+        line.set_xy1(li_1d, bar_index, p)
+        line.set_xy2(li_1d, bar_index+1, p)
+if show_2d and show_live and barstate.islast and array.size(b2d_px) > 0
+    float p = f_poc(b2d_px, b2d_v, bins)
+    if not na(p)
+        li_2d := na(li_2d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_2d
+        line.set_xy1(li_2d, bar_index, p)
+        line.set_xy2(li_2d, bar_index+1, p)
+if show_3d and show_live and barstate.islast and array.size(b3d_px) > 0
+    float p = f_poc(b3d_px, b3d_v, bins)
+    if not na(p)
+        li_3d := na(li_3d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_3d
+        line.set_xy1(li_3d, bar_index, p)
+        line.set_xy2(li_3d, bar_index+1, p)
+if show_5d and show_live and barstate.islast and array.size(b5d_px) > 0
+    float p = f_poc(b5d_px, b5d_v, bins)
+    if not na(p)
+        li_5d := na(li_5d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_5d
+        line.set_xy1(li_5d, bar_index, p)
+        line.set_xy2(li_5d, bar_index+1, p)
+if show_1w and show_live and barstate.islast and array.size(b1w_px) > 0
+    float p = f_poc(b1w_px, b1w_v, bins)
+    if not na(p)
+        li_1w := na(li_1w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1w
+        line.set_xy1(li_1w, bar_index, p)
+        line.set_xy2(li_1w, bar_index+1, p)
+if show_2w and show_live and barstate.islast and array.size(b2w_px) > 0
+    float p = f_poc(b2w_px, b2w_v, bins)
+    if not na(p)
+        li_2w := na(li_2w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_2w
+        line.set_xy1(li_2w, bar_index, p)
+        line.set_xy2(li_2w, bar_index+1, p)
+if show_1m and show_live and barstate.islast and array.size(b1m_px) > 0
+    float p = f_poc(b1m_px, b1m_v, bins)
+    if not na(p)
+        li_1m := na(li_1m) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1m
+        line.set_xy1(li_1m, bar_index, p)
+        line.set_xy2(li_1m, bar_index+1, p)
+
+// ---- Empilha uma "fotografia" da POC trailing sempre que nasce uma barra nova ----
+var int stackedBar = na
+if barstate.islast and bar_index != stackedBar
+    if show_1dt
+        f_push_val(f_poc_trailing(time, 1 * 86400000),  ldt1d, c_trailing, keep_1dt)
+    if show_2dt
+        f_push_val(f_poc_trailing(time, 2 * 86400000),  ldt2d, c_trailing, keep_2dt)
+    if show_3dt
+        f_push_val(f_poc_trailing(time, 3 * 86400000),  ldt3d, c_trailing, keep_3dt)
+    if show_5dt
+        f_push_val(f_poc_trailing(time, 5 * 86400000),  ldt5d, c_trailing, keep_5dt)
+    if show_1wt
+        f_push_val(f_poc_trailing(time, 7 * 86400000),  ldt1w, c_trailing, keep_1wt)
+    if show_2wt
+        f_push_val(f_poc_trailing(time, 14 * 86400000), ldt2w, c_trailing, keep_2wt)
+    if show_1mt
+        f_push_val(f_poc_trailing(time, 30 * 86400000), ldt1m, c_trailing, keep_1mt)
+    stackedBar := bar_index
+
+// ---- POCs TRAILING (janela rolante) — atualiza em cada tick ----
+var line lidt1d=na
+var line lidt2d=na
+var line lidt3d=na
+var line lidt5d=na
+var line lidt1w=na
+var line lidt2w=na
+var line lidt1m=na
+
+if show_1dt and barstate.islast
+    float p = f_poc_trailing(time, 1 * 86400000)
+    if not na(p)
+        lidt1d := na(lidt1d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1d
+        line.set_xy1(lidt1d, bar_index, p)
+        line.set_xy2(lidt1d, bar_index+1, p)
+if show_2dt and barstate.islast
+    float p = f_poc_trailing(time, 2 * 86400000)
+    if not na(p)
+        lidt2d := na(lidt2d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt2d
+        line.set_xy1(lidt2d, bar_index, p)
+        line.set_xy2(lidt2d, bar_index+1, p)
+if show_3dt and barstate.islast
+    float p = f_poc_trailing(time, 3 * 86400000)
+    if not na(p)
+        lidt3d := na(lidt3d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt3d
+        line.set_xy1(lidt3d, bar_index, p)
+        line.set_xy2(lidt3d, bar_index+1, p)
+if show_5dt and barstate.islast
+    float p = f_poc_trailing(time, 5 * 86400000)
+    if not na(p)
+        lidt5d := na(lidt5d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt5d
+        line.set_xy1(lidt5d, bar_index, p)
+        line.set_xy2(lidt5d, bar_index+1, p)
+if show_1wt and barstate.islast
+    float p = f_poc_trailing(time, 7 * 86400000)
+    if not na(p)
+        lidt1w := na(lidt1w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1w
+        line.set_xy1(lidt1w, bar_index, p)
+        line.set_xy2(lidt1w, bar_index+1, p)
+if show_2wt and barstate.islast
+    float p = f_poc_trailing(time, 14 * 86400000)
+    if not na(p)
+        lidt2w := na(lidt2w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt2w
+        line.set_xy1(lidt2w, bar_index, p)
+        line.set_xy2(lidt2w, bar_index+1, p)
+if show_1mt and barstate.islast
+    float p = f_poc_trailing(time, 30 * 86400000)
+    if not na(p)
+        lidt1m := na(lidt1m) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1m
+        line.set_xy1(lidt1m, bar_index, p)
+        line.set_xy2(lidt1m, bar_index+1, p)
+
+// ============================================================================
+// VALUE AREAS POR SESSAO (Asia / London / NY) — POC + VAH + VAL por sessão.
+// Reutiliza as amostras ltfP/ltfV/ltfT já obtidas acima (mesma resolucao fixa).
+// Horas em UTC (nao Lisboa) — confere o teu fuso ao preencher os inputs.
+// ============================================================================
+gva = "Value Areas por Sessao (Asia/London/NY)"
+show_va_asia   = input.bool(true, "Mostrar Value Area Asia",   group=gva)
+show_va_london = input.bool(true, "Mostrar Value Area London", group=gva)
+show_va_ny     = input.bool(true, "Mostrar Value Area NY",     group=gva)
+
+asia_start_h   = input.int(0,  "Asia inicio - hora (UTC)",   minval=0, maxval=23, group=gva, tooltip="Agora em Lisboa (UTC+1, horario de verao): soma 1h")
+asia_start_m   = input.int(0,  "Asia inicio - minuto",       minval=0, maxval=59, group=gva)
+asia_end_h     = input.int(7,  "Asia fim - hora (UTC)",      minval=0, maxval=23, group=gva)
+asia_end_m     = input.int(0,  "Asia fim - minuto",          minval=0, maxval=59, group=gva)
+london_start_h = input.int(7,  "London inicio - hora (UTC)", minval=0, maxval=23, group=gva, tooltip="08:00 Lisboa agora (UTC+1)")
+london_start_m = input.int(0,  "London inicio - minuto",     minval=0, maxval=59, group=gva)
+london_end_h   = input.int(13, "London fim - hora (UTC)",    minval=0, maxval=23, group=gva, tooltip="13:30 UTC = fecha quando NY abre, para nao sobrepor sessoes")
+london_end_m   = input.int(30, "London fim - minuto",        minval=0, maxval=59, group=gva)
+ny_start_h     = input.int(13, "NY inicio - hora (UTC)",     minval=0, maxval=23, group=gva, tooltip="13:30 UTC = 9:30 ET = 14:30 Lisboa agora (UTC+1) -- confirmado com o utilizador")
+ny_start_m     = input.int(30, "NY inicio - minuto",         minval=0, maxval=59, group=gva)
+ny_end_h       = input.int(21, "NY fim - hora (UTC)",        minval=0, maxval=23, group=gva, tooltip="22:00 Lisboa agora (UTC+1)")
+ny_end_m       = input.int(0,  "NY fim - minuto",            minval=0, maxval=59, group=gva)
+
+va_pct   = input.float(0.70, "% de volume no Value Area", minval=0.5, maxval=0.95, step=0.05, group=gva)
+keep_va  = input.int(3, "Quantas sessoes manter (cada)", minval=1, maxval=10, group=gva)
+
+c_va_asia   = input.color(color.rgb(255, 193, 7),  "Cor Asia",   group=gva)
+c_va_london = input.color(color.rgb(0, 150, 136),  "Cor London", group=gva)
+c_va_ny     = input.color(color.rgb(233, 30, 99),  "Cor NY",     group=gva)
+
+// ---- Value area completo (POC + VAH + VAL) a partir de preco/volume brutos ----
+f_value_area(array<float> px, array<float> vol, int nb, float pct) =>
+    float poc = na
+    float vah = na
+    float val = na
+    int n = array.size(px)
+    if n > 0
+        float lo = array.min(px)
+        float hi = array.max(px)
+        float rng = hi - lo
+        if rng <= 0
+            poc := array.get(px, 0)
+            vah := poc
+            val := poc
+        else
+            bv = array.new_float(nb, 0.0)
+            float bw = rng / nb
+            float totalVol = 0.0
+            for i = 0 to n - 1
+                int idx = math.min(nb - 1, math.max(0, int((array.get(px, i) - lo) / bw)))
+                array.set(bv, idx, array.get(bv, idx) + array.get(vol, i))
+                totalVol += array.get(vol, i)
+            int pocIdx = array.indexof(bv, array.max(bv))
+            poc := lo + (pocIdx + 0.5) * bw
+            float accVol = array.get(bv, pocIdx)
+            int upIdx = pocIdx
+            int dnIdx = pocIdx
+            while accVol < totalVol * pct and (upIdx < nb - 1 or dnIdx > 0)
+                float volUp = upIdx < nb - 1 ? array.get(bv, upIdx + 1) : -1.0
+                float volDn = dnIdx > 0 ? array.get(bv, dnIdx - 1) : -1.0
+                if volUp >= volDn
+                    upIdx += 1
+                    accVol += array.get(bv, upIdx)
+                else
+                    dnIdx -= 1
+                    accVol += array.get(bv, dnIdx)
+            vah := lo + (upIdx + 1) * bw
+            val := lo + dnIdx * bw
+    [poc, vah, val]
+
+var array<float> bva_px=array.new_float()
+var array<float> bva_v=array.new_float()
+var array<float> bvl_px=array.new_float()
+var array<float> bvl_v=array.new_float()
+var array<float> bvn_px=array.new_float()
+var array<float> bvn_v=array.new_float()
+
+var array<line> lva_poc=array.new_line()
+var array<line> lva_vah=array.new_line()
+var array<line> lva_val=array.new_line()
+var array<line> lvl_poc=array.new_line()
+var array<line> lvl_vah=array.new_line()
+var array<line> lvl_val=array.new_line()
+var array<line> lvn_poc=array.new_line()
+var array<line> lvn_vah=array.new_line()
+var array<line> lvn_val=array.new_line()
+var array<label> lbl_va = array.new_label()
+
+f_va_push(array<float> px, array<float> vol, array<line> lp, array<line> lh, array<line> ll, color c, string tag, int keep) =>
+    [poc, vah, val] = f_value_area(px, vol, bins, va_pct)
+    if not na(poc)
+        p = line.new(bar_index, poc, bar_index + 1, poc, color=color.new(c, 0), width=2, style=line.style_solid, extend=extend.right)
+        h = line.new(bar_index, vah, bar_index + 1, vah, color=color.new(c, 40), width=1, style=line.style_dashed, extend=extend.right)
+        l = line.new(bar_index, val, bar_index + 1, val, color=color.new(c, 40), width=1, style=line.style_dashed, extend=extend.right)
+        array.push(lp, p)
+        array.push(lh, h)
+        array.push(ll, l)
+        if array.size(lp) > keep
+            line.delete(array.shift(lp))
+            line.delete(array.shift(lh))
+            line.delete(array.shift(ll))
+        lbl = label.new(bar_index + 2, poc, tag + " POC " + str.tostring(poc, format.mintick), style=label.style_label_left, color=color.new(c, 70), textcolor=c, size=size.tiny)
+        array.push(lbl_va, lbl)
+        if array.size(lbl_va) > keep * 3
+            label.delete(array.shift(lbl_va))
+    array.clear(px)
+    array.clear(vol)
+
+f_minOfDayUTC(int t) =>
+    hour(t, "UTC") * 60 + minute(t, "UTC")
+
+int nowMin        = f_minOfDayUTC(time)
+int asiaStartMin   = asia_start_h * 60 + asia_start_m
+int asiaEndMin     = asia_end_h * 60 + asia_end_m
+int londonStartMin = london_start_h * 60 + london_start_m
+int londonEndMin   = london_end_h * 60 + london_end_m
+int nyStartMin      = ny_start_h * 60 + ny_start_m
+int nyEndMin        = ny_end_h * 60 + ny_end_m
+
+bool inAsia   = nowMin >= asiaStartMin   and nowMin < asiaEndMin
+bool inLondon = nowMin >= londonStartMin and nowMin < londonEndMin
+bool inNY     = nowMin >= nyStartMin     and nowMin < nyEndMin
+
+if barstate.isconfirmed
+    if not na(ltfP) and array.size(ltfP) > 0
+        for i = 0 to array.size(ltfP) - 1
+            float p = array.get(ltfP, i)
+            float v = na(ltfV) or array.size(ltfV) <= i ? na : array.get(ltfV, i)
+            int   t = na(ltfT) or array.size(ltfT) <= i ? na : array.get(ltfT, i)
+            if not na(p) and not na(v) and v > 0 and not na(t)
+                int tMin = f_minOfDayUTC(t)
+                bool tAsia   = tMin >= asiaStartMin   and tMin < asiaEndMin
+                bool tLondon = tMin >= londonStartMin and tMin < londonEndMin
+                bool tNY     = tMin >= nyStartMin     and tMin < nyEndMin
+                if show_va_asia and tAsia
+                    array.push(bva_px, p)
+                    array.push(bva_v, v)
+                if show_va_london and tLondon
+                    array.push(bvl_px, p)
+                    array.push(bvl_v, v)
+                if show_va_ny and tNY
+                    array.push(bvn_px, p)
+                    array.push(bvn_v, v)
+    // fecha a sessao quando a janela horaria termina (transicao true->false)
+    if show_va_asia and inAsia[1] and not inAsia and array.size(bva_px) > 0
+        f_va_push(bva_px, bva_v, lva_poc, lva_vah, lva_val, c_va_asia, "ASIA", keep_va)
+    if show_va_london and inLondon[1] and not inLondon and array.size(bvl_px) > 0
+        f_va_push(bvl_px, bvl_v, lvl_poc, lvl_vah, lvl_val, c_va_london, "LONDON", keep_va)
+    if show_va_ny and inNY[1] and not inNY and array.size(bvn_px) > 0
+        f_va_push(bvn_px, bvn_v, lvn_poc, lvn_vah, lvn_val, c_va_ny, "NY", keep_va)
