@@ -75,22 +75,43 @@ f_poc(array<float> px, array<float> vol, int nb) =>
     poc
 
 // ---- Buckets + listas de desenhos (7 períodos) ----
-var array<float> b1d_px=array.new_float(), var array<float> b1d_v=array.new_float(), var array<line> l1d=array.new_line()
-var array<float> b2d_px=array.new_float(), var array<float> b2d_v=array.new_float(), var array<line> l2d=array.new_line()
-var array<float> b3d_px=array.new_float(), var array<float> b3d_v=array.new_float(), var array<line> l3d=array.new_line()
-var array<float> b5d_px=array.new_float(), var array<float> b5d_v=array.new_float(), var array<line> l5d=array.new_line()
-var array<float> b1w_px=array.new_float(), var array<float> b1w_v=array.new_float(), var array<line> l1w=array.new_line()
-var array<float> b2w_px=array.new_float(), var array<float> b2w_v=array.new_float(), var array<line> l2w=array.new_line()
-var array<float> b1m_px=array.new_float(), var array<float> b1m_v=array.new_float(), var array<line> l1m=array.new_line()
+var array<float> b1d_px=array.new_float()
+var array<float> b1d_v=array.new_float()
+var array<line> l1d=array.new_line()
+var array<float> b2d_px=array.new_float()
+var array<float> b2d_v=array.new_float()
+var array<line> l2d=array.new_line()
+var array<float> b3d_px=array.new_float()
+var array<float> b3d_v=array.new_float()
+var array<line> l3d=array.new_line()
+var array<float> b5d_px=array.new_float()
+var array<float> b5d_v=array.new_float()
+var array<line> l5d=array.new_line()
+var array<float> b1w_px=array.new_float()
+var array<float> b1w_v=array.new_float()
+var array<line> l1w=array.new_line()
+var array<float> b2w_px=array.new_float()
+var array<float> b2w_v=array.new_float()
+var array<line> l2w=array.new_line()
+var array<float> b1m_px=array.new_float()
+var array<float> b1m_v=array.new_float()
+var array<line> l1m=array.new_line()
 
 // ---- Valores dos POCs fechados + flag "testado" (para o webhook: naked = não testado) ----
-var array<float> v1d=array.new_float(), var array<bool> k1d=array.new_bool()
-var array<float> v2d=array.new_float(), var array<bool> k2d=array.new_bool()
-var array<float> v3d=array.new_float(), var array<bool> k3d=array.new_bool()
-var array<float> v5d=array.new_float(), var array<bool> k5d=array.new_bool()
-var array<float> v1w=array.new_float(), var array<bool> k1w=array.new_bool()
-var array<float> v2w=array.new_float(), var array<bool> k2w=array.new_bool()
-var array<float> v1m=array.new_float(), var array<bool> k1m=array.new_bool()
+var array<float> v1d=array.new_float()
+var array<bool> k1d=array.new_bool()
+var array<float> v2d=array.new_float()
+var array<bool> k2d=array.new_bool()
+var array<float> v3d=array.new_float()
+var array<bool> k3d=array.new_bool()
+var array<float> v5d=array.new_float()
+var array<bool> k5d=array.new_bool()
+var array<float> v1w=array.new_float()
+var array<bool> k1w=array.new_bool()
+var array<float> v2w=array.new_float()
+var array<bool> k2w=array.new_bool()
+var array<float> v1m=array.new_float()
+var array<bool> k1m=array.new_bool()
 
 // ---- Finaliza um período fechado: desenha a linha da POC e guarda o valor ----
 f_push(array<float> px, array<float> vol, array<line> lns, array<float> vals, array<bool> tst, color c, int keep) =>
@@ -123,11 +144,15 @@ var array<float> rawV = array.new_float()
 MAX_LOOKBACK_MS = 32 * 86400000  // 32 dias em ms (cobre o 1M-T com folga)
 
 f_raw_push(int t, float p, float v) =>
-    array.push(rawT, t), array.push(rawP, p), array.push(rawV, v)
+    array.push(rawT, t)
+    array.push(rawP, p)
+    array.push(rawV, v)
 
 f_raw_prune(int now) =>
     while array.size(rawT) > 0 and now - array.get(rawT, 0) > MAX_LOOKBACK_MS
-        array.shift(rawT), array.shift(rawP), array.shift(rawV)
+        array.shift(rawT)
+        array.shift(rawP)
+        array.shift(rawV)
 
 // POC sobre a janela dos últimos `durMs` milissegundos a partir de `now`
 f_poc_trailing(int now, int durMs) =>
@@ -163,19 +188,26 @@ f_push_val(float pocv, array<line> lns, color c, int keep) =>
 // ---- Acumula uma amostra (preço, volume) em todos os buckets ativos ----
 f_accum(float p, float v) =>
     if show_1d
-        array.push(b1d_px, p), array.push(b1d_v, v)
+        array.push(b1d_px, p)
+        array.push(b1d_v, v)
     if show_2d
-        array.push(b2d_px, p), array.push(b2d_v, v)
+        array.push(b2d_px, p)
+        array.push(b2d_v, v)
     if show_3d
-        array.push(b3d_px, p), array.push(b3d_v, v)
+        array.push(b3d_px, p)
+        array.push(b3d_v, v)
     if show_5d
-        array.push(b5d_px, p), array.push(b5d_v, v)
+        array.push(b5d_px, p)
+        array.push(b5d_v, v)
     if show_1w
-        array.push(b1w_px, p), array.push(b1w_v, v)
+        array.push(b1w_px, p)
+        array.push(b1w_v, v)
     if show_2w
-        array.push(b2w_px, p), array.push(b2w_v, v)
+        array.push(b2w_px, p)
+        array.push(b2w_v, v)
     if show_1m
-        array.push(b1m_px, p), array.push(b1m_v, v)
+        array.push(b1m_px, p)
+        array.push(b1m_v, v)
 
 // ---- Amostragem à resolução fixa ----
 // Se a resolução escolhida (`ltf`) deixar de ser menor que o TF do gráfico
@@ -190,8 +222,13 @@ effective_ltf = ltf_invalid ? "1" : ltf
 
 if barstate.isconfirmed
     // 0) marcar POCs que a barra atual atravessou (deixam de ser naked)
-    f_mark(v1d, k1d, high, low), f_mark(v2d, k2d, high, low), f_mark(v3d, k3d, high, low)
-    f_mark(v5d, k5d, high, low), f_mark(v1w, k1w, high, low), f_mark(v2w, k2w, high, low), f_mark(v1m, k1m, high, low)
+    f_mark(v1d, k1d, high, low)
+    f_mark(v2d, k2d, high, low)
+    f_mark(v3d, k3d, high, low)
+    f_mark(v5d, k5d, high, low)
+    f_mark(v1w, k1w, high, low)
+    f_mark(v2w, k2w, high, low)
+    f_mark(v1m, k1m, high, low)
     // 1) fechar os períodos que acabaram
     if show_1d and timeframe.change("D")  and array.size(b1d_px) > 0
         f_push(b1d_px, b1d_v, l1d, v1d, k1d, c_calendar, keep_1d)
@@ -235,37 +272,44 @@ if show_1d and show_live and barstate.islast and array.size(b1d_px) > 0
     float p = f_poc(b1d_px, b1d_v, bins)
     if not na(p)
         li_1d := na(li_1d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1d
-        line.set_xy1(li_1d, bar_index, p), line.set_xy2(li_1d, bar_index+1, p)
+        line.set_xy1(li_1d, bar_index, p)
+        line.set_xy2(li_1d, bar_index+1, p)
 if show_2d and show_live and barstate.islast and array.size(b2d_px) > 0
     float p = f_poc(b2d_px, b2d_v, bins)
     if not na(p)
         li_2d := na(li_2d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_2d
-        line.set_xy1(li_2d, bar_index, p), line.set_xy2(li_2d, bar_index+1, p)
+        line.set_xy1(li_2d, bar_index, p)
+        line.set_xy2(li_2d, bar_index+1, p)
 if show_3d and show_live and barstate.islast and array.size(b3d_px) > 0
     float p = f_poc(b3d_px, b3d_v, bins)
     if not na(p)
         li_3d := na(li_3d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_3d
-        line.set_xy1(li_3d, bar_index, p), line.set_xy2(li_3d, bar_index+1, p)
+        line.set_xy1(li_3d, bar_index, p)
+        line.set_xy2(li_3d, bar_index+1, p)
 if show_5d and show_live and barstate.islast and array.size(b5d_px) > 0
     float p = f_poc(b5d_px, b5d_v, bins)
     if not na(p)
         li_5d := na(li_5d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_5d
-        line.set_xy1(li_5d, bar_index, p), line.set_xy2(li_5d, bar_index+1, p)
+        line.set_xy1(li_5d, bar_index, p)
+        line.set_xy2(li_5d, bar_index+1, p)
 if show_1w and show_live and barstate.islast and array.size(b1w_px) > 0
     float p = f_poc(b1w_px, b1w_v, bins)
     if not na(p)
         li_1w := na(li_1w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1w
-        line.set_xy1(li_1w, bar_index, p), line.set_xy2(li_1w, bar_index+1, p)
+        line.set_xy1(li_1w, bar_index, p)
+        line.set_xy2(li_1w, bar_index+1, p)
 if show_2w and show_live and barstate.islast and array.size(b2w_px) > 0
     float p = f_poc(b2w_px, b2w_v, bins)
     if not na(p)
         li_2w := na(li_2w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_2w
-        line.set_xy1(li_2w, bar_index, p), line.set_xy2(li_2w, bar_index+1, p)
+        line.set_xy1(li_2w, bar_index, p)
+        line.set_xy2(li_2w, bar_index+1, p)
 if show_1m and show_live and barstate.islast and array.size(b1m_px) > 0
     float p = f_poc(b1m_px, b1m_v, bins)
     if not na(p)
         li_1m := na(li_1m) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1m
-        line.set_xy1(li_1m, bar_index, p), line.set_xy2(li_1m, bar_index+1, p)
+        line.set_xy1(li_1m, bar_index, p)
+        line.set_xy2(li_1m, bar_index+1, p)
 
 // ---- Empilha uma "fotografia" da POC trailing sempre que nasce uma barra ----
 // ---- nova (bar_index muda) — dá a "teia" de marcas históricas do indicador ----
@@ -305,37 +349,44 @@ if show_1dt and barstate.islast
     float p = f_poc_trailing(time, 1 * 86400000)
     if not na(p)
         lidt1d := na(lidt1d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1d
-        line.set_xy1(lidt1d, bar_index, p), line.set_xy2(lidt1d, bar_index+1, p)
+        line.set_xy1(lidt1d, bar_index, p)
+        line.set_xy2(lidt1d, bar_index+1, p)
 if show_2dt and barstate.islast
     float p = f_poc_trailing(time, 2 * 86400000)
     if not na(p)
         lidt2d := na(lidt2d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt2d
-        line.set_xy1(lidt2d, bar_index, p), line.set_xy2(lidt2d, bar_index+1, p)
+        line.set_xy1(lidt2d, bar_index, p)
+        line.set_xy2(lidt2d, bar_index+1, p)
 if show_3dt and barstate.islast
     float p = f_poc_trailing(time, 3 * 86400000)
     if not na(p)
         lidt3d := na(lidt3d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt3d
-        line.set_xy1(lidt3d, bar_index, p), line.set_xy2(lidt3d, bar_index+1, p)
+        line.set_xy1(lidt3d, bar_index, p)
+        line.set_xy2(lidt3d, bar_index+1, p)
 if show_5dt and barstate.islast
     float p = f_poc_trailing(time, 5 * 86400000)
     if not na(p)
         lidt5d := na(lidt5d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt5d
-        line.set_xy1(lidt5d, bar_index, p), line.set_xy2(lidt5d, bar_index+1, p)
+        line.set_xy1(lidt5d, bar_index, p)
+        line.set_xy2(lidt5d, bar_index+1, p)
 if show_1wt and barstate.islast
     float p = f_poc_trailing(time, 7 * 86400000)
     if not na(p)
         lidt1w := na(lidt1w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1w
-        line.set_xy1(lidt1w, bar_index, p), line.set_xy2(lidt1w, bar_index+1, p)
+        line.set_xy1(lidt1w, bar_index, p)
+        line.set_xy2(lidt1w, bar_index+1, p)
 if show_2wt and barstate.islast
     float p = f_poc_trailing(time, 14 * 86400000)
     if not na(p)
         lidt2w := na(lidt2w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt2w
-        line.set_xy1(lidt2w, bar_index, p), line.set_xy2(lidt2w, bar_index+1, p)
+        line.set_xy1(lidt2w, bar_index, p)
+        line.set_xy2(lidt2w, bar_index+1, p)
 if show_1mt and barstate.islast
     float p = f_poc_trailing(time, 30 * 86400000)
     if not na(p)
         lidt1m := na(lidt1m) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1m
-        line.set_xy1(lidt1m, bar_index, p), line.set_xy2(lidt1m, bar_index+1, p)
+        line.set_xy1(lidt1m, bar_index, p)
+        line.set_xy2(lidt1m, bar_index+1, p)
 
 // ============================================================================
 // DIVERGÊNCIAS (RSI) — mesma lógica do indicador RSI, agora aqui no preço.
@@ -428,12 +479,16 @@ plotshape(show_div and bull_setup ? low[lbR]  : na, title="Bull setup", offset=-
 plotshape(show_div and bear_setup ? high[lbR] : na, title="Bear setup", offset=-lbR, style=shape.triangledown, location=location.absolute, color=c_bear, size=size.small)
 
 // invalidação: bull cai se fechar abaixo do fundo; bear cai se fechar acima do topo
-var float bull_iv=na, var bool bull_active=false
-var float bear_iv=na, var bool bear_active=false
+var float bull_iv=na
+var bool bull_active=false
+var float bear_iv=na
+var bool bear_active=false
 if bull_div
-    bull_iv := low[lbR],  bull_active := true
+    bull_iv := low[lbR]
+    bull_active := true
 if bear_div
-    bear_iv := high[lbR], bear_active := true
+    bear_iv := high[lbR]
+    bear_active := true
 bull_inval = bull_active and not bull_div and not na(bull_iv) and close < bull_iv
 bear_inval = bear_active and not bear_div and not na(bear_iv) and close > bear_iv
 if bull_inval
@@ -724,13 +779,22 @@ f_value_area(array<float> px, array<float> vol, int nb, float pct) =>
             val := lo + dnIdx * bw
     [poc, vah, val]
 
-var array<float> bva_px=array.new_float(), var array<float> bva_v=array.new_float()
-var array<float> bvl_px=array.new_float(), var array<float> bvl_v=array.new_float()
-var array<float> bvn_px=array.new_float(), var array<float> bvn_v=array.new_float()
+var array<float> bva_px=array.new_float()
+var array<float> bva_v=array.new_float()
+var array<float> bvl_px=array.new_float()
+var array<float> bvl_v=array.new_float()
+var array<float> bvn_px=array.new_float()
+var array<float> bvn_v=array.new_float()
 
-var array<line> lva_poc=array.new_line(), var array<line> lva_vah=array.new_line(), var array<line> lva_val=array.new_line()
-var array<line> lvl_poc=array.new_line(), var array<line> lvl_vah=array.new_line(), var array<line> lvl_val=array.new_line()
-var array<line> lvn_poc=array.new_line(), var array<line> lvn_vah=array.new_line(), var array<line> lvn_val=array.new_line()
+var array<line> lva_poc=array.new_line()
+var array<line> lva_vah=array.new_line()
+var array<line> lva_val=array.new_line()
+var array<line> lvl_poc=array.new_line()
+var array<line> lvl_vah=array.new_line()
+var array<line> lvl_val=array.new_line()
+var array<line> lvn_poc=array.new_line()
+var array<line> lvn_vah=array.new_line()
+var array<line> lvn_val=array.new_line()
 var array<label> lbl_va = array.new_label()
 
 f_va_push(array<float> px, array<float> vol, array<line> lp, array<line> lh, array<line> ll, color c, string tag, int keep) =>
@@ -739,9 +803,13 @@ f_va_push(array<float> px, array<float> vol, array<line> lp, array<line> lh, arr
         p = line.new(bar_index, poc, bar_index + 1, poc, color=color.new(c, 0), width=2, style=line.style_solid, extend=extend.right)
         h = line.new(bar_index, vah, bar_index + 1, vah, color=color.new(c, 40), width=1, style=line.style_dashed, extend=extend.right)
         l = line.new(bar_index, val, bar_index + 1, val, color=color.new(c, 40), width=1, style=line.style_dashed, extend=extend.right)
-        array.push(lp, p), array.push(lh, h), array.push(ll, l)
+        array.push(lp, p)
+        array.push(lh, h)
+        array.push(ll, l)
         if array.size(lp) > keep
-            line.delete(array.shift(lp)), line.delete(array.shift(lh)), line.delete(array.shift(ll))
+            line.delete(array.shift(lp))
+            line.delete(array.shift(lh))
+            line.delete(array.shift(ll))
         lbl = label.new(bar_index + 2, poc, tag + " POC " + str.tostring(poc, format.mintick), style=label.style_label_left, color=color.new(c, 70), textcolor=c, size=size.tiny)
         array.push(lbl_va, lbl)
         if array.size(lbl_va) > keep * 3
@@ -777,11 +845,14 @@ if barstate.isconfirmed
                 bool tLondon = tMin >= londonStartMin and tMin < londonEndMin
                 bool tNY     = tMin >= nyStartMin     and tMin < nyEndMin
                 if show_va_asia and tAsia
-                    array.push(bva_px, p), array.push(bva_v, v)
+                    array.push(bva_px, p)
+                    array.push(bva_v, v)
                 if show_va_london and tLondon
-                    array.push(bvl_px, p), array.push(bvl_v, v)
+                    array.push(bvl_px, p)
+                    array.push(bvl_v, v)
                 if show_va_ny and tNY
-                    array.push(bvn_px, p), array.push(bvn_v, v)
+                    array.push(bvn_px, p)
+                    array.push(bvn_v, v)
     // fecha a sessao quando a janela horaria termina (transicao true->false)
     if show_va_asia and inAsia[1] and not inAsia and array.size(bva_px) > 0
         f_va_push(bva_px, bva_v, lva_poc, lva_vah, lva_val, c_va_asia, "ASIA", keep_va)
