@@ -87,7 +87,7 @@ if barstate.islast
     if onlyOneSubBar
         warnLbl := na(warnLbl) ? label.new(bar_index, high, "", style=label.style_label_down, color=color.new(color.orange, 0), textcolor=color.white, size=size.small) : warnLbl
         label.set_xy(warnLbl, bar_index, high)
-        label.set_text(warnLbl, "P/A não é fiável: baixa a Resolução de amostragem (ex. 30S/15S) abaixo do TF do gráfico")
+        label.set_text(warnLbl, "Sem sub-velas (gráfico/plano sem dados < 1m): bolhas sem P/A, só volume. Usa 5m+ para a distinção P/A")
     else if not na(warnLbl)
         label.delete(warnLbl)
         warnLbl := na
@@ -129,7 +129,10 @@ if isBig
     float pad = (high - low) * pad_pct
     float anchorPrice = buyDominant ? low - pad : high + pad
     color c = buyDominant ? c_buy : c_sell
-    string txt = (isPrint ? "P " : "A ") + (show_number ? f_fmt(barTotal) : "")
+    // se só há 1 sub-vela (plano sem dados abaixo de 1min, no gráfico de 1m), a
+    // distinção P/A seria sempre "P" e enganosa -- mostra só o volume nesse caso.
+    string prefix = onlyOneSubBar ? "" : (isPrint ? "P " : "A ")
+    string txt = prefix + (show_number ? f_fmt(barTotal) : "")
     lb = label.new(bar_index, anchorPrice, txt, style=label.style_circle, color=color.new(c, 15), textcolor=color.white, size=sz)
     array.push(bubbles, lb)
     if array.size(bubbles) > keep_bubbles
