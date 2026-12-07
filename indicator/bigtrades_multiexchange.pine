@@ -1,0 +1,152 @@
+//@version=6
+indicator("Big Trades Multi-Exchange [Cripto]", shorttitle="BigTrades MultiEx", overlay=true, max_labels_count=500, max_bars_back=5000)
+
+// ============================================================================
+// Bolhas de "big trades" agregadas de VÁRIAS EXCHANGES REAIS ao mesmo tempo (até
+// 5) -- mesmo princípio do POC Multi-Exchange: cada sub-vela de CADA exchange
+// ativa é classificada pela regra do tick (compara com o fecho da sub-vela
+// anterior, não com a abertura) e entra no MESMO volume agregado. Isto é mais
+// forte que correr o indicador em cada exchange separadamente, porque apanha
+// a pressão REAL combinada do mercado (ex.: uma ordem grande pode entrar via
+// Bybit enquanto a Binance mostra pouco volume -- juntas, o quadro fica claro).
+// IMPORTANTE: continua a ser volume agregado, não o livro de ofertas (DOM) real
+// de cada exchange -- isso exigiria acesso direto ao feed de profundidade de
+// cada uma, que o scripting não expõe. Mas ao somar várias exchanges reais,
+// isto já é tangivelmente mais robusto do que uma fonte única.
+// ============================================================================
+ge = "Exchanges (preenche os teus pares -- até 5 fontes agregadas)"
+ex1_on  = input.bool(true,  "", inline="e1", group=ge)
+ex1_sym = input.symbol("BINANCE:BTCUSDT", "Exchange 1", inline="e1", group=ge)
+ex2_on  = input.bool(true,  "", inline="e2", group=ge)
+ex2_sym = input.symbol("BYBIT:BTCUSDT.P", "Exchange 2", inline="e2", group=ge)
+ex3_on  = input.bool(true,  "", inline="e3", group=ge)
+ex3_sym = input.symbol("OKX:BTCUSDT", "Exchange 3", inline="e3", group=ge)
+ex4_on  = input.bool(false, "", inline="e4", group=ge)
+ex4_sym = input.symbol("COINBASE:BTCUSD", "Exchange 4", inline="e4", group=ge)
+ex5_on  = input.bool(false, "", inline="e5", group=ge)
+ex5_sym = input.symbol("KRAKEN:XBTUSD", "Exchange 5", inline="e5", group=ge)
+
+g = "Resolução"
+ltf = input.timeframe("1", "Resolução de amostragem (sub-velas)", options=["1S","5S","15S","30S","1","3"], group=g, tooltip="Usada para a regra do tick em cada exchange. Cai para 1m automaticamente se deixar de ser menor que o TF do gráfico.")
+show_warn = input.bool(true, "Mostrar aviso quando não há sub-velas reais (P/A inválido)", group=g)
+
+gb = "Big Trades"
+z_threshold  = input.float(1.8, "Limiar (desvios-padrão acima da média recente)", minval=0.8, step=0.1, group=gb, tooltip="Z-score sobre a janela móvel recente do volume AGREGADO das exchanges ativas. Mais baixo = mais bolhas.")
+lookback     = input.int(50, "Nº de velas da janela móvel", minval=15, group=gb)
+print_ratio  = input.float(0.5, "Print único: 1 sub-vela com >= X% do volume agregado da vela", minval=0.2, maxval=0.9, step=0.05, group=gb, tooltip="Se uma só sub-vela, de uma só exchange, concentrar esta fração do volume TOTAL agregado da vela, marca como 'P' (print único) em vez de 'A' (acumulação).")
+cooldown_min = input.float(5.0, "Mínimo de minutos entre bolhas", minval=0, step=0.5, group=gb)
+keep_bubbles = input.int(150, "Quantas bolhas manter no gráfico", minval=20, maxval=400, group=gb)
+
+gs = "Estilo"
+c_buy       = input.color(color.rgb(38, 166, 90),  "Cor compra (delta positivo)", group=gs)
+c_sell      = input.color(color.rgb(156, 39, 176), "Cor venda (delta negativo)",  group=gs)
+show_number = input.bool(true, "Mostrar volume dentro da bolha", group=gs)
+pad_pct     = input.float(0.3, "Afastamento da vela (x range da vela)", minval=0.0, maxval=1.0, step=0.05, group=gs)
+
+// ---- amostragem à resolução fixa, uma chamada por exchange ----
+bool ltf_invalid = timeframe.in_seconds(ltf) >= timeframe.in_seconds()
+effective_ltf = ltf_invalid ? "1" : ltf
+[ltfO1, ltfC1, ltfV1] = request.security_lower_tf(ex1_sym, effective_ltf, [open, close, volume])
+[ltfO2, ltfC2, ltfV2] = request.security_lower_tf(ex2_sym, effective_ltf, [open, close, volume])
+[ltfO3, ltfC3, ltfV3] = request.security_lower_tf(ex3_sym, effective_ltf, [open, close, volume])
+[ltfO4, ltfC4, ltfV4] = request.security_lower_tf(ex4_sym, effective_ltf, [open, close, volume])
+[ltfO5, ltfC5, ltfV5] = request.security_lower_tf(ex5_sym, effective_ltf, [open, close, volume])
+
+// classifica as sub-velas de UMA exchange pela regra do tick; devolve buy/sell/maior-print
+// (a 1ª sub-vela de cada exchange usa o fecho anterior do GRÁFICO como referência --
+// simplificação deliberada: evita ter de buscar o fecho anterior de cada exchange à
+// parte, e afeta no máximo 1 amostra por exchange por vela, irrelevante no agregado)
+f_tick_delta_single(array<float> o_, array<float> c_, array<float> v_) =>
+    float buyVol = 0.0
+    float sellVol = 0.0
+    float maxSingle = 0.0
+    int n = array.size(c_)
+    if n > 0
+        float prevC = close[1]
+        for i = 0 to n - 1
+            float c = array.get(c_, i)
+            float o = array.get(o_, i)
+            float v = array.get(v_, i)
+            if not na(c) and not na(v)
+                float refPrev = i == 0 ? (na(prevC) ? o : prevC) : array.get(c_, i - 1)
+                if c > refPrev
+                    buyVol += v
+                else if c < refPrev
+                    sellVol += v
+                else
+                    buyVol += v / 2
+                    sellVol += v / 2
+                if v > maxSingle
+                    maxSingle := v
+    [buyVol, sellVol, maxSingle]
+
+[b1, s1, m1] = f_tick_delta_single(ltfO1, ltfC1, ltfV1)
+[b2, s2, m2] = f_tick_delta_single(ltfO2, ltfC2, ltfV2)
+[b3, s3, m3] = f_tick_delta_single(ltfO3, ltfC3, ltfV3)
+[b4, s4, m4] = f_tick_delta_single(ltfO4, ltfC4, ltfV4)
+[b5, s5, m5] = f_tick_delta_single(ltfO5, ltfC5, ltfV5)
+
+float barBuy  = (ex1_on ? b1 : 0.0) + (ex2_on ? b2 : 0.0) + (ex3_on ? b3 : 0.0) + (ex4_on ? b4 : 0.0) + (ex5_on ? b5 : 0.0)
+float barSell = (ex1_on ? s1 : 0.0) + (ex2_on ? s2 : 0.0) + (ex3_on ? s3 : 0.0) + (ex4_on ? s4 : 0.0) + (ex5_on ? s5 : 0.0)
+float maxSingleVol = math.max(math.max(math.max(ex1_on ? m1 : 0.0, ex2_on ? m2 : 0.0), math.max(ex3_on ? m3 : 0.0, ex4_on ? m4 : 0.0)), ex5_on ? m5 : 0.0)
+
+float barTotal = barBuy + barSell
+float barDelta = barBuy - barSell
+bool isPrint = barTotal > 0 and maxSingleVol >= barTotal * print_ratio
+
+// ---- z-score sobre a janela móvel recente do volume agregado ----
+float volMean = ta.sma(barTotal, lookback)
+float volStd  = ta.stdev(barTotal, lookback)
+float zscore = volStd > 0 ? (barTotal - volMean) / volStd : na
+bool rawBig = not na(zscore) and zscore >= z_threshold
+
+// ---- cooldown em minutos reais ----
+int cooldownBars = math.max(1, math.round(cooldown_min * 60 / timeframe.in_seconds()))
+var int lastBubbleBar = na
+var float lastBubbleZ = na
+bool cooldownOver = na(lastBubbleBar) or (bar_index - lastBubbleBar) >= cooldownBars
+bool clearlyBigger = not na(lastBubbleZ) and zscore >= lastBubbleZ * 1.6
+bool isBig = rawBig and (cooldownOver or clearlyBigger)
+
+string sz = not isBig ? size.small : zscore >= z_threshold * 2.0 ? size.huge : zscore >= z_threshold * 1.5 ? size.large : size.normal
+
+f_fmt(float v) =>
+    string s = ""
+    if v >= 1000000
+        s := str.tostring(v / 1000000, "#.##") + "M"
+    else if v >= 1000
+        s := str.tostring(v / 1000, "#.#") + "K"
+    else
+        s := str.tostring(math.round(v))
+    s
+
+// ---- aviso: se nenhuma exchange ativa deu sub-velas reais, P/A fica sempre "P" e enganoso ----
+bool anyMultiSub = (ex1_on and array.size(ltfO1) > 1) or (ex2_on and array.size(ltfO2) > 1) or (ex3_on and array.size(ltfO3) > 1) or (ex4_on and array.size(ltfO4) > 1) or (ex5_on and array.size(ltfO5) > 1)
+var label warnLbl = na
+if barstate.islast
+    if show_warn and not anyMultiSub
+        warnLbl := na(warnLbl) ? label.new(bar_index, high, "", style=label.style_label_down, color=color.new(color.orange, 0), textcolor=color.white, size=size.small) : warnLbl
+        label.set_xy(warnLbl, bar_index, high)
+        label.set_text(warnLbl, "Sem sub-velas reais em nenhuma exchange ativa: bolhas sem P/A, só volume. Baixa a Resolução de amostragem")
+    else if not na(warnLbl)
+        label.delete(warnLbl)
+        warnLbl := na
+
+var array<label> bubbles = array.new_label()
+
+if isBig
+    bool buyDominant = barDelta >= 0
+    float pad = (high - low) * pad_pct
+    float anchorPrice = buyDominant ? low - pad : high + pad
+    color c = buyDominant ? c_buy : c_sell
+    string prefix = anyMultiSub ? (isPrint ? "P " : "A ") : ""
+    string txt = prefix + (show_number ? f_fmt(barTotal) : "")
+    lb = label.new(bar_index, anchorPrice, txt, style=label.style_circle, color=color.new(c, 15), textcolor=color.white, size=sz)
+    array.push(bubbles, lb)
+    if array.size(bubbles) > keep_bubbles
+        label.delete(array.shift(bubbles))
+    lastBubbleBar := bar_index
+    lastBubbleZ := zscore
+
+alertcondition(isBig, title="Big trade agregado detetado", message="{{ticker}}: volume agregado (multi-exchange) muito acima do normal recente")
+alertcondition(isBig and isPrint, title="Print único grande (multi-exchange)", message="{{ticker}}: um único print, numa exchange, concentrou a maior parte do volume agregado")

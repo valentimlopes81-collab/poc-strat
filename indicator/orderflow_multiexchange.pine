@@ -1,0 +1,187 @@
+//@version=6
+indicator("Order Flow Multi-Exchange [Cripto]", shorttitle="OrderFlow MultiEx", overlay=false, max_bars_back=5000)
+
+// ============================================================================
+// CVD (Cumulative Volume Delta) agregado de VÁRIAS EXCHANGES REAIS ao mesmo
+// tempo (até 5) -- mesmo princípio do POC/Big Trades Multi-Exchange: cada
+// sub-vela de CADA exchange ativa é classificada pela regra do tick (compara
+// com o fecho da sub-vela anterior) e somada num único delta agregado.
+// Inclui deteção de big order (print único vs acumulação), absorção,
+// divergência CVD x preço, e um sinal "CONFIRMADO" combinando delta forte +
+// big order recente + zona de preço opcional (o teu POC/golden pocket) --
+// pensado para ser o gatilho de execução, não só mais um indicador de
+// contexto. Continua a ser volume agregado de várias exchanges reais, não o
+// livro de ofertas (DOM) de nenhuma delas -- scripting não expõe profundidade
+// de mercado diretamente, mas somar várias fontes reais já é tangivelmente
+// mais robusto do que uma única exchange.
+// ============================================================================
+ge = "Exchanges (preenche os teus pares -- até 5 fontes agregadas)"
+ex1_on  = input.bool(true,  "", inline="e1", group=ge)
+ex1_sym = input.symbol("BINANCE:BTCUSDT", "Exchange 1", inline="e1", group=ge)
+ex2_on  = input.bool(true,  "", inline="e2", group=ge)
+ex2_sym = input.symbol("BYBIT:BTCUSDT.P", "Exchange 2", inline="e2", group=ge)
+ex3_on  = input.bool(true,  "", inline="e3", group=ge)
+ex3_sym = input.symbol("OKX:BTCUSDT", "Exchange 3", inline="e3", group=ge)
+ex4_on  = input.bool(false, "", inline="e4", group=ge)
+ex4_sym = input.symbol("COINBASE:BTCUSD", "Exchange 4", inline="e4", group=ge)
+ex5_on  = input.bool(false, "", inline="e5", group=ge)
+ex5_sym = input.symbol("KRAKEN:XBTUSD", "Exchange 5", inline="e5", group=ge)
+
+g = "Resolução"
+ltf = input.timeframe("1", "Resolução de amostragem (sub-velas)", options=["1S","5S","15S","30S","1","3"], group=g, tooltip="Usada para a regra do tick em cada exchange. Cai para 1m automaticamente se deixar de ser menor que o TF do gráfico.")
+reset_mode = input.string("Sessão", "Reiniciar CVD", options=["Nunca", "Diário", "Sessão"], group=g, tooltip="'Sessão' reinicia no 1º bar da sessão regular do gráfico (se o símbolo tiver sessão definida).")
+
+gb = "Big Orders"
+big_mult    = input.float(4.0, "Big order = volume de 1 sub-vela >= X vezes a média", minval=1.5, step=0.5, group=gb)
+big_avg_len = input.int(50, "Suavização da média (nº de velas)", minval=10, group=gb)
+
+gc = "Deteções"
+imb_threshold   = input.float(70.0, "Limiar de desequilíbrio (%)", minval=50, maxval=95, group=gc, tooltip="Vela com >= esta % do volume agregado de um só lado fica destacada.")
+show_absorption = input.bool(true, "Marcar absorção (volume alto + range estreito)", group=gc)
+abs_vol_mult    = input.float(1.8, "Absorção: volume mínimo (x média)", minval=1.0, step=0.1, group=gc)
+abs_range_mult  = input.float(0.6, "Absorção: range máximo (x média)", minval=0.1, maxval=1.0, step=0.05, group=gc)
+vol_lookback    = input.int(20, "Nº velas para médias de volume/range", minval=5, group=gc)
+
+gx = "Confirmação para executar"
+use_zone   = input.bool(false, "Exigir zona de preço para confirmar", group=gx, tooltip="Liga e preenche a zona (ex.: o teu POC/golden pocket) -- o sinal CONFIRMADO só dispara dentro dela.")
+zone_price = input.float(0.0, "Preço da zona", group=gx)
+zone_pct   = input.float(0.3, "Tolerância da zona (%)", minval=0.05, step=0.05, group=gx)
+confirm_lookback = input.int(3, "Big order válido até X velas atrás", minval=1, maxval=10, group=gx)
+
+gd = "Divergência CVD x preço"
+show_cvd_div = input.bool(true, "Marcar divergência CVD x preço", group=gd)
+lbL = input.int(5, "Pivot lookback esquerda", minval=1, group=gd)
+lbR = input.int(1, "Pivot lookback direita", minval=1, group=gd)
+
+// ---- amostragem à resolução fixa, uma chamada por exchange ----
+bool ltf_invalid = timeframe.in_seconds(ltf) >= timeframe.in_seconds()
+effective_ltf = ltf_invalid ? "1" : ltf
+[ltfO1, ltfC1, ltfV1] = request.security_lower_tf(ex1_sym, effective_ltf, [open, close, volume])
+[ltfO2, ltfC2, ltfV2] = request.security_lower_tf(ex2_sym, effective_ltf, [open, close, volume])
+[ltfO3, ltfC3, ltfV3] = request.security_lower_tf(ex3_sym, effective_ltf, [open, close, volume])
+[ltfO4, ltfC4, ltfV4] = request.security_lower_tf(ex4_sym, effective_ltf, [open, close, volume])
+[ltfO5, ltfC5, ltfV5] = request.security_lower_tf(ex5_sym, effective_ltf, [open, close, volume])
+
+// classifica as sub-velas de UMA exchange pela regra do tick; devolve buy/sell/maior-print
+f_tick_delta_single(array<float> o_, array<float> c_, array<float> v_) =>
+    float buyVol = 0.0
+    float sellVol = 0.0
+    float maxSingle = 0.0
+    bool  maxSingleIsBuy = true
+    int n = array.size(c_)
+    if n > 0
+        float prevC = close[1]
+        for i = 0 to n - 1
+            float c = array.get(c_, i)
+            float o = array.get(o_, i)
+            float v = array.get(v_, i)
+            if not na(c) and not na(v)
+                float refPrev = i == 0 ? (na(prevC) ? o : prevC) : array.get(c_, i - 1)
+                bool isBuy  = c > refPrev
+                bool isSell = c < refPrev
+                if isBuy
+                    buyVol += v
+                else if isSell
+                    sellVol += v
+                else
+                    buyVol += v / 2
+                    sellVol += v / 2
+                if v > maxSingle
+                    maxSingle := v
+                    maxSingleIsBuy := isBuy
+    [buyVol, sellVol, maxSingle, maxSingleIsBuy]
+
+[b1, s1, m1, mb1] = f_tick_delta_single(ltfO1, ltfC1, ltfV1)
+[b2, s2, m2, mb2] = f_tick_delta_single(ltfO2, ltfC2, ltfV2)
+[b3, s3, m3, mb3] = f_tick_delta_single(ltfO3, ltfC3, ltfV3)
+[b4, s4, m4, mb4] = f_tick_delta_single(ltfO4, ltfC4, ltfV4)
+[b5, s5, m5, mb5] = f_tick_delta_single(ltfO5, ltfC5, ltfV5)
+
+float barBuy  = (ex1_on ? b1 : 0.0) + (ex2_on ? b2 : 0.0) + (ex3_on ? b3 : 0.0) + (ex4_on ? b4 : 0.0) + (ex5_on ? b5 : 0.0)
+float barSell = (ex1_on ? s1 : 0.0) + (ex2_on ? s2 : 0.0) + (ex3_on ? s3 : 0.0) + (ex4_on ? s4 : 0.0) + (ex5_on ? s5 : 0.0)
+
+// maior print agregado e a sua direção (só entre as exchanges ativas)
+float maxSingleVol = 0.0
+bool  maxSingleIsBuy = true
+if ex1_on and m1 > maxSingleVol
+    maxSingleVol := m1
+    maxSingleIsBuy := mb1
+if ex2_on and m2 > maxSingleVol
+    maxSingleVol := m2
+    maxSingleIsBuy := mb2
+if ex3_on and m3 > maxSingleVol
+    maxSingleVol := m3
+    maxSingleIsBuy := mb3
+if ex4_on and m4 > maxSingleVol
+    maxSingleVol := m4
+    maxSingleIsBuy := mb4
+if ex5_on and m5 > maxSingleVol
+    maxSingleVol := m5
+    maxSingleIsBuy := mb5
+
+float barTotal = barBuy + barSell
+float barDelta = barBuy - barSell
+
+// ---- big order: a maior sub-vela entre todas as exchanges é muito maior que a MÉDIA POR SUB-VELA
+// (volume agregado da barra / nº total de sub-velas de todas as exchanges ativas), desfasada 1 barra ----
+int totalNSub = (ex1_on ? array.size(ltfC1) : 0) + (ex2_on ? array.size(ltfC2) : 0) + (ex3_on ? array.size(ltfC3) : 0) + (ex4_on ? array.size(ltfC4) : 0) + (ex5_on ? array.size(ltfC5) : 0)
+float avgSubVolRaw = totalNSub > 0 ? barTotal / totalNSub : na
+var float avgSubVol = na
+float avgSubVolPrev = avgSubVol
+bool bigOrder = totalNSub > 0 and not na(avgSubVolPrev) and avgSubVolPrev > 0 and maxSingleVol >= avgSubVolPrev * big_mult
+bool bigBuy  = bigOrder and maxSingleIsBuy
+bool bigSell = bigOrder and not maxSingleIsBuy
+avgSubVol := na(avgSubVolRaw) ? avgSubVolPrev : (na(avgSubVolPrev) ? avgSubVolRaw : avgSubVolPrev + (avgSubVolRaw - avgSubVolPrev) / big_avg_len)
+
+// ---- CVD acumulado, com reset opcional ----
+bool newDay    = ta.change(time("D")) != 0
+bool sessBar   = not na(time(timeframe.period, session.regular))
+bool sessStart = sessBar and na(time(timeframe.period, session.regular)[1])
+bool doReset   = reset_mode == "Diário" ? newDay : reset_mode == "Sessão" ? sessStart : false
+
+var float cvd = 0.0
+cvd := doReset ? barDelta : cvd + barDelta
+
+plot(cvd, title="CVD agregado", color=color.new(color.aqua, 0), linewidth=2)
+hline(0, "Zero", color=color.new(color.gray, 60))
+
+bool strongBuy  = barTotal > 0 and barDelta > 0 and (math.abs(barDelta) / barTotal * 100.0) >= imb_threshold
+bool strongSell = barTotal > 0 and barDelta < 0 and (math.abs(barDelta) / barTotal * 100.0) >= imb_threshold
+plot(barDelta, title="Delta da vela (agregado)", style=plot.style_columns, color=strongBuy ? color.new(color.lime, 0) : strongSell ? color.new(color.red, 0) : barDelta >= 0 ? color.new(color.teal, 55) : color.new(color.maroon, 55))
+
+plotshape(bigBuy,  title="Big order (compra)", style=shape.triangleup,   location=location.bottom, color=color.new(color.lime, 0), size=size.normal, text="B")
+plotshape(bigSell, title="Big order (venda)",  style=shape.triangledown, location=location.top,    color=color.new(color.red, 0),  size=size.normal, text="B")
+
+// ---- absorção ----
+float volAvg = ta.sma(barTotal, vol_lookback)
+float rng = high - low
+float rngAvg = ta.sma(rng, vol_lookback)
+bool absorption = show_absorption and barTotal > 0 and volAvg > 0 and rngAvg > 0 and barTotal >= volAvg * abs_vol_mult and rng <= rngAvg * abs_range_mult
+plotshape(absorption, title="Absorção", style=shape.diamond, location=location.top, color=color.new(color.orange, 0), size=size.tiny)
+
+// ---- divergência CVD x preço ----
+float cvdLBR = cvd[lbR]
+bool plFoundP = not na(ta.pivotlow(close, lbL, lbR))
+bool phFoundP = not na(ta.pivothigh(close, lbL, lbR))
+bool bullDivCvd = show_cvd_div and plFoundP and low[lbR] < ta.valuewhen(plFoundP, low[lbR], 1) and cvdLBR > ta.valuewhen(plFoundP, cvdLBR, 1)
+bool bearDivCvd = show_cvd_div and phFoundP and high[lbR] > ta.valuewhen(phFoundP, high[lbR], 1) and cvdLBR < ta.valuewhen(phFoundP, cvdLBR, 1)
+plotshape(bullDivCvd, title="Div bull (CVD)", offset=-lbR, style=shape.triangleup,   location=location.bottom, color=color.new(color.lime, 40), size=size.small)
+plotshape(bearDivCvd, title="Div bear (CVD)", offset=-lbR, style=shape.triangledown, location=location.top,    color=color.new(color.red, 40),  size=size.small)
+
+// ---- CONFIRMAÇÃO PARA EXECUTAR ----
+bool inZone = not use_zone or (zone_price > 0 and math.abs(close - zone_price) / zone_price * 100.0 <= zone_pct)
+bool bigBuyRecent  = ta.barssince(bigBuy)  <= confirm_lookback
+bool bigSellRecent = ta.barssince(bigSell) <= confirm_lookback
+bool confirmLong  = inZone and strongBuy  and bigBuyRecent
+bool confirmShort = inZone and strongSell and bigSellRecent
+
+plotshape(confirmLong,  title="CONFIRMADO Long",  style=shape.labelup,   location=location.belowbar, color=color.new(color.lime, 0), textcolor=color.black, text="LONG",  size=size.normal)
+plotshape(confirmShort, title="CONFIRMADO Short", style=shape.labeldown, location=location.abovebar, color=color.new(color.red, 0),  textcolor=color.white, text="SHORT", size=size.normal)
+
+alertcondition(confirmLong,  title="CONFIRMAÇÃO Long (order flow agregado)",  message="{{ticker}}: delta forte de compra (multi-exchange) + big order recente -- confirmação LONG")
+alertcondition(confirmShort, title="CONFIRMAÇÃO Short (order flow agregado)", message="{{ticker}}: delta forte de venda (multi-exchange) + big order recente -- confirmação SHORT")
+alertcondition(bigBuy,  title="Big order agregado (compra)", message="{{ticker}}: big order comprador detetado (multi-exchange)")
+alertcondition(bigSell, title="Big order agregado (venda)",  message="{{ticker}}: big order vendedor detetado (multi-exchange)")
+alertcondition(bullDivCvd, title="Divergência bull CVD", message="{{ticker}}: preço fez lower low mas CVD agregado não confirmou")
+alertcondition(bearDivCvd, title="Divergência bear CVD", message="{{ticker}}: preço fez higher high mas CVD agregado não confirmou")
+alertcondition(absorption, title="Absorção detetada", message="{{ticker}}: volume agregado alto + range estreito (possível absorção)")
