@@ -1,11 +1,19 @@
-// POC Multi-Período + Multi-Exchange (Ace Script, Hub Terminal)
-// Agrega preço/volume do próprio símbolo do gráfico com, opcionalmente, Bybit
-// Perp, OKX Spot e Coinbase Spot -- à resolução deste gráfico (Ace Script não
-// tem sub-velas de outro mercado, só o valor de cada vela própria). Tudo entra
-// no mesmo histograma por período para dar a POC agregada em 1D, 1W e 1M, mais
-// uma POC tracejada do período ainda em curso.
-// Nota: "bybit-perp:BTC" e "okx-spot:BTC" são extrapolados do padrão do manual
-// (só "bybit-perp" e "okx-spot:ETH" vêm confirmados) -- confirma no
+// POC + Order Flow Confluence (Ace Script, Hub Terminal)
+// Tudo o essencial da estratégia de volume profile + order flow, agregado de
+// várias exchanges, num único indicador para o main chart:
+//  - POC multi-período (1D/1W/1M), agregando o símbolo do próprio gráfico com
+//    Bybit Perp, OKX Spot e Coinbase Spot (à resolução deste gráfico -- Ace
+//    Script não tem sub-velas de outro mercado).
+//  - Order flow: delta()/cvd() nativos do Hub, agregados pelas mesmas
+//    exchanges, com z-score sobre uma janela móvel para detetar impulsos
+//    fortes de compra/venda.
+//  - Confluência: quando o preço está perto de uma POC E há um impulso de
+//    order flow forte na mesma vela -- marca no chart e dispara alerta.
+// Resto (RSI, golden pocket) fica de fora, como combinado -- isso é
+// verificado manualmente. Para o detalhe de DOM/footprint/tape, usa os
+// painéis nativos do Hub; isto é só o essencial para o main chart.
+// Nota: "bybit-perp:BTC" e "okx-spot:BTC" são extrapolados do padrão do
+// manual (só "bybit-perp" e "okx-spot:ETH" vêm confirmados) -- confirma no
 // autocomplete do editor do Hub se aceita esta sintaxe exata.
 
 input show_1d = true "Mostrar POC 1D"
@@ -24,6 +32,11 @@ input showTags = true "Etiquetas nas POCs ao vivo"
 input color_1d = #ba55d3 "Cor POC 1D"
 input color_1w = #9c27b0 "Cor POC 1W"
 input color_1m = #6a1b9a "Cor POC 1M"
+
+input zone_pct = 0.3 min 0.05 max 2 "Tolerância da zona POC (%)"
+input dLookback = 50 min 15 max 300 "Janela do z-score do order flow"
+input zThreshold = 1.8 min 0.8 max 5 "Limiar do z-score (desvios-padrão)"
+input showMarks = true "Mostrar marcadores de confluência"
 
 state px1d = list()
 state vol1d = list()
@@ -86,6 +99,19 @@ pOkx = close("okx-spot:BTC")
 vOkx = volume("okx-spot:BTC")
 pCoinbase = close("coinbase-spot:BTCUSD")
 vCoinbase = volume("coinbase-spot:BTCUSD")
+
+// ---- order flow nativo (delta/cvd), agregado pelas mesmas exchanges ----
+d0 = delta()
+dBybit = delta("bybit-perp:BTC")
+dOkx = delta("okx-spot:BTC")
+dCoinbase = delta("coinbase-spot:BTCUSD")
+
+combinedDelta = d0 + (show_bybit and not isna(dBybit) ? dBybit : 0) + (show_okx and not isna(dOkx) ? dOkx : 0) + (show_coinbase and not isna(dCoinbase) ? dCoinbase : 0)
+avgD = sma(combinedDelta, dLookback)
+sdD = stdev(combinedDelta, dLookback)
+z = sdD > 0 ? (combinedDelta - avgD) / sdD : na
+bigBuy = not isna(z) and z >= zThreshold
+bigSell = not isna(z) and z <= 0 - zThreshold
 
 isNewDay = changed(day)
 isNewWeek = changed(week)
@@ -175,60 +201,69 @@ if show_coinbase and not isna(pCoinbase) and not isna(vCoinbase) and vCoinbase >
   }
 }
 
-// ---- POC do período ainda em curso (ao vivo, tracejada) ----
-if islast {
-  if show_1d and px1d.size() > 0 {
-    p = poc(px1d, vol1d, bins)
-    if not isna(p) {
-      if isna(liveLine1d) {
-        liveLine1d = line(bar, p, bar + 1, p, color = alpha(color_1d, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
-      } else {
-        set_xy1(liveLine1d, bar, p)
-        set_xy2(liveLine1d, bar + 1, p)
-      }
-      if showTags {
-        if isna(liveLabel1d) {
-          liveLabel1d = label(bar + 1, p, "1D", color = na, textcolor = color_1d, place = left, size = tiny, box = false)
-        } else {
-          set_xy(liveLabel1d, bar + 1, p)
-        }
-      }
-    }
+// ---- POC do período ainda em curso (ao vivo, tracejada) -- calculada em TODAS as barras para o histórico de marcadores/alertas ficar certo ----
+p1d = show_1d and px1d.size() > 0 ? poc(px1d, vol1d, bins) : na
+p1w = show_1w and px1w.size() > 0 ? poc(px1w, vol1w, bins) : na
+p1m = show_1m and px1m.size() > 0 ? poc(px1m, vol1m, bins) : na
+
+if not isna(p1d) {
+  if isna(liveLine1d) {
+    liveLine1d = line(bar, p1d, bar + 1, p1d, color = alpha(color_1d, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
+  } else {
+    set_xy1(liveLine1d, bar, p1d)
+    set_xy2(liveLine1d, bar + 1, p1d)
   }
-  if show_1w and px1w.size() > 0 {
-    p = poc(px1w, vol1w, bins)
-    if not isna(p) {
-      if isna(liveLine1w) {
-        liveLine1w = line(bar, p, bar + 1, p, color = alpha(color_1w, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
-      } else {
-        set_xy1(liveLine1w, bar, p)
-        set_xy2(liveLine1w, bar + 1, p)
-      }
-      if showTags {
-        if isna(liveLabel1w) {
-          liveLabel1w = label(bar + 1, p, "1W", color = na, textcolor = color_1w, place = left, size = tiny, box = false)
-        } else {
-          set_xy(liveLabel1w, bar + 1, p)
-        }
-      }
-    }
-  }
-  if show_1m and px1m.size() > 0 {
-    p = poc(px1m, vol1m, bins)
-    if not isna(p) {
-      if isna(liveLine1m) {
-        liveLine1m = line(bar, p, bar + 1, p, color = alpha(color_1m, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
-      } else {
-        set_xy1(liveLine1m, bar, p)
-        set_xy2(liveLine1m, bar + 1, p)
-      }
-      if showTags {
-        if isna(liveLabel1m) {
-          liveLabel1m = label(bar + 1, p, "1M", color = na, textcolor = color_1m, place = left, size = tiny, box = false)
-        } else {
-          set_xy(liveLabel1m, bar + 1, p)
-        }
-      }
+  if showTags {
+    if isna(liveLabel1d) {
+      liveLabel1d = label(bar + 1, p1d, "1D", color = na, textcolor = color_1d, place = left, size = tiny, box = false)
+    } else {
+      set_xy(liveLabel1d, bar + 1, p1d)
     }
   }
 }
+if not isna(p1w) {
+  if isna(liveLine1w) {
+    liveLine1w = line(bar, p1w, bar + 1, p1w, color = alpha(color_1w, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
+  } else {
+    set_xy1(liveLine1w, bar, p1w)
+    set_xy2(liveLine1w, bar + 1, p1w)
+  }
+  if showTags {
+    if isna(liveLabel1w) {
+      liveLabel1w = label(bar + 1, p1w, "1W", color = na, textcolor = color_1w, place = left, size = tiny, box = false)
+    } else {
+      set_xy(liveLabel1w, bar + 1, p1w)
+    }
+  }
+}
+if not isna(p1m) {
+  if isna(liveLine1m) {
+    liveLine1m = line(bar, p1m, bar + 1, p1m, color = alpha(color_1m, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
+  } else {
+    set_xy1(liveLine1m, bar, p1m)
+    set_xy2(liveLine1m, bar + 1, p1m)
+  }
+  if showTags {
+    if isna(liveLabel1m) {
+      liveLabel1m = label(bar + 1, p1m, "1M", color = na, textcolor = color_1m, place = left, size = tiny, box = false)
+    } else {
+      set_xy(liveLabel1m, bar + 1, p1m)
+    }
+  }
+}
+
+// ---- confluência: preço perto de uma POC + impulso forte de order flow ----
+d1d = show_1d and not isna(p1d) ? abs(close - p1d) / close * 100 : 999999
+d1w = show_1w and not isna(p1w) ? abs(close - p1w) / close * 100 : 999999
+d1m = show_1m and not isna(p1m) ? abs(close - p1m) / close * 100 : 999999
+nearestDist = min(min(d1d, d1w), d1m)
+nearPoc = nearestDist <= zone_pct
+
+confirmLong = nearPoc and bigBuy
+confirmShort = nearPoc and bigSell
+
+mark(confirmLong and showMarks, "LONG", below, green)
+mark(confirmShort and showMarks, "SHORT", above, red)
+
+alert(confirmLong, "Confluência LONG: preço na POC + order flow forte de compra")
+alert(confirmShort, "Confluência SHORT: preço na POC + order flow forte de venda")
