@@ -1,0 +1,234 @@
+// POC Multi-Período + Multi-Exchange (Ace Script, Hub Terminal)
+// Agrega preço/volume do próprio símbolo do gráfico com, opcionalmente, Bybit
+// Perp, OKX Spot e Coinbase Spot -- à resolução deste gráfico (Ace Script não
+// tem sub-velas de outro mercado, só o valor de cada vela própria). Tudo entra
+// no mesmo histograma por período para dar a POC agregada em 1D, 1W e 1M, mais
+// uma POC tracejada do período ainda em curso.
+// Nota: "bybit-perp:BTC" e "okx-spot:BTC" são extrapolados do padrão do manual
+// (só "bybit-perp" e "okx-spot:ETH" vêm confirmados) -- confirma no
+// autocomplete do editor do Hub se aceita esta sintaxe exata.
+
+input show_1d = true "Mostrar POC 1D"
+input show_1w = true "Mostrar POC 1W"
+input show_1m = true "Mostrar POC 1M"
+
+input show_bybit = true "Agregar Bybit Perp (:BTC)"
+input show_okx = true "Agregar OKX Spot (:BTC)"
+input show_coinbase = true "Agregar Coinbase Spot (BTCUSD)"
+
+input bins = 24 min 10 max 50 "Bins do histograma de volume"
+input poc_width = 1 min 1 max 4 "Espessura das linhas"
+input transp = 25 min 0 max 90 "Transparência (0 = opaca)"
+input showTags = true "Etiquetas nas POCs ao vivo"
+
+input color_1d = #ba55d3 "Cor POC 1D"
+input color_1w = #9c27b0 "Cor POC 1W"
+input color_1m = #6a1b9a "Cor POC 1M"
+
+state px1d = list()
+state vol1d = list()
+state px1w = list()
+state vol1w = list()
+state px1m = list()
+state vol1m = list()
+
+state liveLine1d = na
+state liveLabel1d = na
+state liveLine1w = na
+state liveLabel1w = na
+state liveLine1m = na
+state liveLabel1m = na
+
+// POC de um histograma: bucket por volume entre o mínimo e o máximo da lista
+fn poc(px, vol, nb) {
+  n = px.size()
+  if n == 0 {
+    return na
+  }
+  lo = px.min()
+  hi = px.max()
+  rng = hi - lo
+  if rng <= 0 {
+    return px.get(0)
+  }
+  bw = rng / nb
+  bv = list()
+  for i = 0 to nb - 1 {
+    bv.push(0)
+  }
+  for i = 0 to n - 1 {
+    idx = floor((px.get(i) - lo) / bw)
+    if idx < 0 {
+      idx = 0
+    }
+    if idx > nb - 1 {
+      idx = nb - 1
+    }
+    bv.set(idx, bv.get(idx) + vol.get(i))
+  }
+  bestIdx = 0
+  bestVol = bv.get(0)
+  for i = 1 to nb - 1 {
+    if bv.get(i) > bestVol {
+      bestVol = bv.get(i)
+      bestIdx = i
+    }
+  }
+  return lo + (bestIdx + 0.5) * bw
+}
+
+// ---- amostras desta barra: símbolo do próprio gráfico + exchanges extra (lidas sempre, usadas só se ativas) ----
+p0 = hlc3
+v0 = volume
+pBybit = close("bybit-perp:BTC")
+vBybit = volume("bybit-perp:BTC")
+pOkx = close("okx-spot:BTC")
+vOkx = volume("okx-spot:BTC")
+pCoinbase = close("coinbase-spot:BTCUSD")
+vCoinbase = volume("coinbase-spot:BTCUSD")
+
+isNewDay = changed(day)
+isNewWeek = changed(week)
+isNewMonth = changed(month)
+
+// ---- fecha o período ANTERIOR (a lista ainda não tem a amostra desta barra) ----
+if show_1d and isNewDay {
+  p = poc(px1d, vol1d, bins)
+  if not isna(p) {
+    line(bar - 1, p, bar, p, color = alpha(color_1d, 1 - transp / 100), width = poc_width, style = dotted, extend = right)
+  }
+  px1d.clear()
+  vol1d.clear()
+}
+if show_1w and isNewWeek {
+  p = poc(px1w, vol1w, bins)
+  if not isna(p) {
+    line(bar - 1, p, bar, p, color = alpha(color_1w, 1 - transp / 100), width = poc_width, style = dotted, extend = right)
+  }
+  px1w.clear()
+  vol1w.clear()
+}
+if show_1m and isNewMonth {
+  p = poc(px1m, vol1m, bins)
+  if not isna(p) {
+    line(bar - 1, p, bar, p, color = alpha(color_1m, 1 - transp / 100), width = poc_width, style = dotted, extend = right)
+  }
+  px1m.clear()
+  vol1m.clear()
+}
+
+// ---- acumula a amostra desta barra no período em curso ----
+if not isna(p0) and not isna(v0) and v0 > 0 {
+  if show_1d {
+    px1d.push(p0)
+    vol1d.push(v0)
+  }
+  if show_1w {
+    px1w.push(p0)
+    vol1w.push(v0)
+  }
+  if show_1m {
+    px1m.push(p0)
+    vol1m.push(v0)
+  }
+}
+if show_bybit and not isna(pBybit) and not isna(vBybit) and vBybit > 0 {
+  if show_1d {
+    px1d.push(pBybit)
+    vol1d.push(vBybit)
+  }
+  if show_1w {
+    px1w.push(pBybit)
+    vol1w.push(vBybit)
+  }
+  if show_1m {
+    px1m.push(pBybit)
+    vol1m.push(vBybit)
+  }
+}
+if show_okx and not isna(pOkx) and not isna(vOkx) and vOkx > 0 {
+  if show_1d {
+    px1d.push(pOkx)
+    vol1d.push(vOkx)
+  }
+  if show_1w {
+    px1w.push(pOkx)
+    vol1w.push(vOkx)
+  }
+  if show_1m {
+    px1m.push(pOkx)
+    vol1m.push(vOkx)
+  }
+}
+if show_coinbase and not isna(pCoinbase) and not isna(vCoinbase) and vCoinbase > 0 {
+  if show_1d {
+    px1d.push(pCoinbase)
+    vol1d.push(vCoinbase)
+  }
+  if show_1w {
+    px1w.push(pCoinbase)
+    vol1w.push(vCoinbase)
+  }
+  if show_1m {
+    px1m.push(pCoinbase)
+    vol1m.push(vCoinbase)
+  }
+}
+
+// ---- POC do período ainda em curso (ao vivo, tracejada) ----
+if islast {
+  if show_1d and px1d.size() > 0 {
+    p = poc(px1d, vol1d, bins)
+    if not isna(p) {
+      if isna(liveLine1d) {
+        liveLine1d = line(bar, p, bar + 1, p, color = alpha(color_1d, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
+      } else {
+        set_xy1(liveLine1d, bar, p)
+        set_xy2(liveLine1d, bar + 1, p)
+      }
+      if showTags {
+        if isna(liveLabel1d) {
+          liveLabel1d = label(bar + 1, p, "1D", color = na, textcolor = color_1d, place = left, size = tiny, box = false)
+        } else {
+          set_xy(liveLabel1d, bar + 1, p)
+        }
+      }
+    }
+  }
+  if show_1w and px1w.size() > 0 {
+    p = poc(px1w, vol1w, bins)
+    if not isna(p) {
+      if isna(liveLine1w) {
+        liveLine1w = line(bar, p, bar + 1, p, color = alpha(color_1w, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
+      } else {
+        set_xy1(liveLine1w, bar, p)
+        set_xy2(liveLine1w, bar + 1, p)
+      }
+      if showTags {
+        if isna(liveLabel1w) {
+          liveLabel1w = label(bar + 1, p, "1W", color = na, textcolor = color_1w, place = left, size = tiny, box = false)
+        } else {
+          set_xy(liveLabel1w, bar + 1, p)
+        }
+      }
+    }
+  }
+  if show_1m and px1m.size() > 0 {
+    p = poc(px1m, vol1m, bins)
+    if not isna(p) {
+      if isna(liveLine1m) {
+        liveLine1m = line(bar, p, bar + 1, p, color = alpha(color_1m, 1 - transp / 100), width = poc_width, style = dashed, extend = right)
+      } else {
+        set_xy1(liveLine1m, bar, p)
+        set_xy2(liveLine1m, bar + 1, p)
+      }
+      if showTags {
+        if isna(liveLabel1m) {
+          liveLabel1m = label(bar + 1, p, "1M", color = na, textcolor = color_1m, place = left, size = tiny, box = false)
+        } else {
+          set_xy(liveLabel1m, bar + 1, p)
+        }
+      }
+    }
+  }
+}
