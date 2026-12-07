@@ -1,16 +1,19 @@
 //@version=6
-indicator("POC Multi-Exchange [Cripto]", shorttitle="POC MultiEx", overlay=true, max_lines_count=500, max_bars_back=5000)
+indicator("POC Multi-Exchange [Cripto]", shorttitle="POC MultiEx", overlay=true, max_lines_count=500, max_labels_count=500, max_bars_back=5000)
 
 // ============================================================================
 // POC Multi-Timeframe, agregado de VÁRIAS EXCHANGES REAIS ao mesmo tempo (até 5).
-// É assim que os indicadores de volume profile/POC agregados a sério funcionam:
-// cada amostra de preço+volume de CADA exchange ativa entra no MESMO histograma,
+// Cada amostra de preço+volume de CADA exchange ativa entra no MESMO histograma,
 // por isso a POC resultante reflete liquidez real combinada do mercado, não só
-// de uma corretora. Preenche os tickers das tuas exchanges no grupo "Exchanges"
-// (sintaxe tipo BINANCE:BTCUSDT, BYBIT:BTCUSDT.P, OKX:BTCUSDT, etc. -- confirma
-// a sintaxe exata de ticker que o Hub usa para cada exchange/par).
-// Resto da lógica (POCs multi-período, calendar+trailing, "teia") é a mesma
-// base já testada e validada no Hub no POC Multi-TF.
+// de uma corretora.
+// Versão "terminal": o Hub já dá footprint/DOM/tape/liquidações/flow nativos e
+// reais -- este script foca-se só no que o terminal não faz nativamente, que é
+// agregar a POC de VÁRIOS períodos (1D..1M, calendar + trailing) através da
+// tua lista de exchanges escolhida. Por isso o visual foi pensado para ficar
+// discreto por cima de um chart já cheio (footprint/heatmap/TPO): linhas finas
+// que desvanecem com a idade (a mais recente fica mais visível, as antigas
+// esbatem-se sozinhas) e uma etiqueta curta só nas POCs AO VIVO, para as
+// identificares num relance sem abrir as settings.
 // ============================================================================
 ge = "Exchanges (preenche os teus pares -- até 5 fontes agregadas)"
 ex1_on  = input.bool(true,  "", inline="e1", group=ge)
@@ -28,12 +31,14 @@ g = "POC Multi-Timeframe"
 ltf       = input.timeframe("15", "Resolução de amostragem", options=["1", "3", "5", "15", "30", "60"], group=g, tooltip="Resolução fixa do histograma, igual para todas as exchanges. Menor = mais preciso, menos alcance de histórico. Cai sozinha para 1m se deixar de ser menor que o TF do gráfico.")
 bins      = input.int(24, "Bins do perfil de volume", minval=10, maxval=50, group=g)
 show_live = input.bool(true, "Mostrar POC do período ATUAL (tracejado)", group=g)
+show_tags = input.bool(true, "Etiquetas nas POCs ao vivo (1D, 1W, ...)", group=g)
 
-gc = "Cores e espessura"
-c_calendar = input.color(color.rgb(156, 39, 176),  "Cor das POCs calendar (1D..1M)", group=gc)
-c_trailing = input.color(color.rgb(120, 120, 120), "Cor das POCs trailing (-T)",     group=gc)
-poc_width  = input.int(2, "Espessura das linhas", minval=1, maxval=4, group=gc)
-poc_transp = input.int(35, "Transparência (0 = opaca)", minval=0, maxval=90, group=gc, tooltip="Por omissão mais transparente que o indicador de ações, para ficar elegante num chart cheio de order flow.")
+gc = "Cores, espessura e desvanecimento"
+c_calendar  = input.color(color.rgb(186, 85, 211),  "Cor das POCs calendar (1D..1M)", group=gc)
+c_trailing  = input.color(color.rgb(140, 140, 140), "Cor das POCs trailing (-T)",     group=gc)
+poc_width   = input.int(1, "Espessura das linhas", minval=1, maxval=4, group=gc)
+poc_transp  = input.int(25, "Transparência da POC mais recente (0 = opaca)", minval=0, maxval=90, group=gc)
+poc_transp_old = input.int(88, "Transparência da POC mais antiga guardada", minval=0, maxval=95, group=gc, tooltip="As POCs fechadas desvanecem gradualmente da mais recente (acima) até esta, conforme vão saindo da janela 'quantos manter'.")
 
 gd = "Períodos calendar (liga · quantos manter)"
 show_1d = input.bool(true, "1D", inline="1d", group=gd)
@@ -86,6 +91,16 @@ f_poc(array<float> px, array<float> vol, int nb) =>
             poc := lo + (array.indexof(bv, array.max(bv)) + 0.5) * bw
     poc
 
+// ---- desvanece as linhas guardadas pela idade: a mais recente (fim do array) fica em
+// poc_transp, a mais antiga (início) em poc_transp_old, as do meio interpoladas ----
+f_fade(array<line> lns, color c) =>
+    int n = array.size(lns)
+    if n > 0
+        for i = 0 to n - 1
+            float t = n > 1 ? i / (n - 1.0) : 1.0
+            int tr = int(poc_transp_old + (poc_transp - poc_transp_old) * t)
+            line.set_color(array.get(lns, i), color.new(c, tr))
+
 // ---- Buckets + listas de desenhos (7 períodos) ----
 var array<float> b1d_px=array.new_float()
 var array<float> b1d_v=array.new_float()
@@ -136,6 +151,7 @@ f_push(array<float> px, array<float> vol, array<line> lns, array<float> vals, ar
             line.delete(array.shift(lns))
             array.shift(vals)
             array.shift(tst)
+        f_fade(lns, c)
     array.clear(px)
     array.clear(vol)
 
@@ -191,6 +207,7 @@ f_push_val(float pocv, array<line> lns, color c, int keep) =>
         array.push(lns, ln)
         if array.size(lns) > keep
             line.delete(array.shift(lns))
+        f_fade(lns, c)
 
 // ---- Acumula uma amostra (preço, volume) de UMA exchange em todos os buckets ativos ----
 f_accum(float p, float v) =>
@@ -272,7 +289,7 @@ if barstate.isconfirmed
         f_feed(ltfP5, ltfV5, ltfT5)
     f_raw_prune(time)
 
-// ---- POC do período ATUAL (ao vivo, tracejado) ----
+// ---- POC do período ATUAL (ao vivo, tracejado + etiqueta curta) ----
 var line li_1d=na
 var line li_2d=na
 var line li_3d=na
@@ -280,6 +297,13 @@ var line li_5d=na
 var line li_1w=na
 var line li_2w=na
 var line li_1m=na
+var label lt_1d=na
+var label lt_2d=na
+var label lt_3d=na
+var label lt_5d=na
+var label lt_1w=na
+var label lt_2w=na
+var label lt_1m=na
 
 if show_1d and show_live and barstate.islast and array.size(b1d_px) > 0
     float p = f_poc(b1d_px, b1d_v, bins)
@@ -287,42 +311,63 @@ if show_1d and show_live and barstate.islast and array.size(b1d_px) > 0
         li_1d := na(li_1d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1d
         line.set_xy1(li_1d, bar_index, p)
         line.set_xy2(li_1d, bar_index+1, p)
+        if show_tags
+            lt_1d := na(lt_1d) ? label.new(bar_index+1, p, "1D", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_1d
+            label.set_xy(lt_1d, bar_index+1, p)
 if show_2d and show_live and barstate.islast and array.size(b2d_px) > 0
     float p = f_poc(b2d_px, b2d_v, bins)
     if not na(p)
         li_2d := na(li_2d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_2d
         line.set_xy1(li_2d, bar_index, p)
         line.set_xy2(li_2d, bar_index+1, p)
+        if show_tags
+            lt_2d := na(lt_2d) ? label.new(bar_index+1, p, "2D", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_2d
+            label.set_xy(lt_2d, bar_index+1, p)
 if show_3d and show_live and barstate.islast and array.size(b3d_px) > 0
     float p = f_poc(b3d_px, b3d_v, bins)
     if not na(p)
         li_3d := na(li_3d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_3d
         line.set_xy1(li_3d, bar_index, p)
         line.set_xy2(li_3d, bar_index+1, p)
+        if show_tags
+            lt_3d := na(lt_3d) ? label.new(bar_index+1, p, "3D", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_3d
+            label.set_xy(lt_3d, bar_index+1, p)
 if show_5d and show_live and barstate.islast and array.size(b5d_px) > 0
     float p = f_poc(b5d_px, b5d_v, bins)
     if not na(p)
         li_5d := na(li_5d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_5d
         line.set_xy1(li_5d, bar_index, p)
         line.set_xy2(li_5d, bar_index+1, p)
+        if show_tags
+            lt_5d := na(lt_5d) ? label.new(bar_index+1, p, "5D", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_5d
+            label.set_xy(lt_5d, bar_index+1, p)
 if show_1w and show_live and barstate.islast and array.size(b1w_px) > 0
     float p = f_poc(b1w_px, b1w_v, bins)
     if not na(p)
         li_1w := na(li_1w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1w
         line.set_xy1(li_1w, bar_index, p)
         line.set_xy2(li_1w, bar_index+1, p)
+        if show_tags
+            lt_1w := na(lt_1w) ? label.new(bar_index+1, p, "1W", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_1w
+            label.set_xy(lt_1w, bar_index+1, p)
 if show_2w and show_live and barstate.islast and array.size(b2w_px) > 0
     float p = f_poc(b2w_px, b2w_v, bins)
     if not na(p)
         li_2w := na(li_2w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_2w
         line.set_xy1(li_2w, bar_index, p)
         line.set_xy2(li_2w, bar_index+1, p)
+        if show_tags
+            lt_2w := na(lt_2w) ? label.new(bar_index+1, p, "2W", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_2w
+            label.set_xy(lt_2w, bar_index+1, p)
 if show_1m and show_live and barstate.islast and array.size(b1m_px) > 0
     float p = f_poc(b1m_px, b1m_v, bins)
     if not na(p)
         li_1m := na(li_1m) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_calendar,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : li_1m
         line.set_xy1(li_1m, bar_index, p)
         line.set_xy2(li_1m, bar_index+1, p)
+        if show_tags
+            lt_1m := na(lt_1m) ? label.new(bar_index+1, p, "1M", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_calendar,10), size=size.tiny) : lt_1m
+            label.set_xy(lt_1m, bar_index+1, p)
 
 // ---- Empilha uma "fotografia" da POC trailing sempre que nasce uma barra nova ----
 var int stackedBar = na
@@ -350,6 +395,13 @@ var line lidt5d=na
 var line lidt1w=na
 var line lidt2w=na
 var line lidt1m=na
+var label ltt1d=na
+var label ltt2d=na
+var label ltt3d=na
+var label ltt5d=na
+var label ltt1w=na
+var label ltt2w=na
+var label ltt1m=na
 
 if show_1dt and barstate.islast
     float p = f_poc_trailing(time, 1 * 86400000)
@@ -357,45 +409,66 @@ if show_1dt and barstate.islast
         lidt1d := na(lidt1d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1d
         line.set_xy1(lidt1d, bar_index, p)
         line.set_xy2(lidt1d, bar_index+1, p)
+        if show_tags
+            ltt1d := na(ltt1d) ? label.new(bar_index+1, p, "1D-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt1d
+            label.set_xy(ltt1d, bar_index+1, p)
 if show_2dt and barstate.islast
     float p = f_poc_trailing(time, 2 * 86400000)
     if not na(p)
         lidt2d := na(lidt2d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt2d
         line.set_xy1(lidt2d, bar_index, p)
         line.set_xy2(lidt2d, bar_index+1, p)
+        if show_tags
+            ltt2d := na(ltt2d) ? label.new(bar_index+1, p, "2D-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt2d
+            label.set_xy(ltt2d, bar_index+1, p)
 if show_3dt and barstate.islast
     float p = f_poc_trailing(time, 3 * 86400000)
     if not na(p)
         lidt3d := na(lidt3d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt3d
         line.set_xy1(lidt3d, bar_index, p)
         line.set_xy2(lidt3d, bar_index+1, p)
+        if show_tags
+            ltt3d := na(ltt3d) ? label.new(bar_index+1, p, "3D-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt3d
+            label.set_xy(ltt3d, bar_index+1, p)
 if show_5dt and barstate.islast
     float p = f_poc_trailing(time, 5 * 86400000)
     if not na(p)
         lidt5d := na(lidt5d) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt5d
         line.set_xy1(lidt5d, bar_index, p)
         line.set_xy2(lidt5d, bar_index+1, p)
+        if show_tags
+            ltt5d := na(ltt5d) ? label.new(bar_index+1, p, "5D-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt5d
+            label.set_xy(ltt5d, bar_index+1, p)
 if show_1wt and barstate.islast
     float p = f_poc_trailing(time, 7 * 86400000)
     if not na(p)
         lidt1w := na(lidt1w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1w
         line.set_xy1(lidt1w, bar_index, p)
         line.set_xy2(lidt1w, bar_index+1, p)
+        if show_tags
+            ltt1w := na(ltt1w) ? label.new(bar_index+1, p, "1W-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt1w
+            label.set_xy(ltt1w, bar_index+1, p)
 if show_2wt and barstate.islast
     float p = f_poc_trailing(time, 14 * 86400000)
     if not na(p)
         lidt2w := na(lidt2w) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt2w
         line.set_xy1(lidt2w, bar_index, p)
         line.set_xy2(lidt2w, bar_index+1, p)
+        if show_tags
+            ltt2w := na(ltt2w) ? label.new(bar_index+1, p, "2W-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt2w
+            label.set_xy(ltt2w, bar_index+1, p)
 if show_1mt and barstate.islast
     float p = f_poc_trailing(time, 30 * 86400000)
     if not na(p)
         lidt1m := na(lidt1m) ? line.new(bar_index, p, bar_index+1, p, color=color.new(c_trailing,poc_transp), width=poc_width, style=line.style_dashed, extend=extend.right) : lidt1m
         line.set_xy1(lidt1m, bar_index, p)
         line.set_xy2(lidt1m, bar_index+1, p)
+        if show_tags
+            ltt1m := na(ltt1m) ? label.new(bar_index+1, p, "1M-T", style=label.style_label_left, color=color.new(color.black,100), textcolor=color.new(c_trailing,10), size=size.tiny) : ltt1m
+            label.set_xy(ltt1m, bar_index+1, p)
 
 // ---- etiqueta discreta: quantas exchanges estão ativas agora ----
 var table exTbl = table.new(position.bottom_right, 1, 1, border_width=1)
 if barstate.islast
     int nActive = (ex1_on?1:0) + (ex2_on?1:0) + (ex3_on?1:0) + (ex4_on?1:0) + (ex5_on?1:0)
-    table.cell(exTbl, 0, 0, "POC agregado: " + str.tostring(nActive) + " exchange" + (nActive == 1 ? "" : "s"), text_color=color.new(color.white, 20), bgcolor=color.new(color.gray, 80), text_size=size.small)
+    table.cell(exTbl, 0, 0, "POC agregado: " + str.tostring(nActive) + " exchange" + (nActive == 1 ? "" : "s"), text_color=color.new(color.white, 30), bgcolor=color.new(color.gray, 85), text_size=size.tiny)
