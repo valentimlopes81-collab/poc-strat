@@ -1,16 +1,16 @@
 [
   {
-    "report_week": "2026 Report Week 47",
-    "report_date": "2026-11-24",
-    "open_interest_all": 373800,
-    "lf_long": 58398,
-    "lf_short": 65969,
-    "lf_net": -7571,
-    "lf_net_pct_oi": -2.0,
-    "lf_net_prev": -10980,
-    "am_long": 120343,
-    "am_short": 32474,
-    "am_net": 87869,
+    "report_week": "2026 Report Week 48",
+    "report_date": "2026-12-01",
+    "open_interest_all": 356830,
+    "lf_long": 54627,
+    "lf_short": 70803,
+    "lf_net": -16176,
+    "lf_net_pct_oi": -4.5,
+    "lf_net_prev": -7571,
+    "am_long": 119943,
+    "am_short": 36944,
+    "am_net": 82999,
     "reading": "Leveraged funds net SHORT — posicionamento especulativo favorece baixa"
   }
 ]
