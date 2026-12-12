@@ -1,0 +1,641 @@
+input show1D = true "1D"
+input keep1D = 15 min 1 max 40 "1D: quantas manter"
+input show2D = true "2D"
+input keep2D = 10 min 1 max 40 "2D: quantas manter"
+input show3D = true "3D"
+input keep3D = 8 min 1 max 40 "3D: quantas manter"
+input show5D = true "5D"
+input keep5D = 8 min 1 max 40 "5D: quantas manter"
+input show1W = true "1W"
+input keep1W = 8 min 1 max 40 "1W: quantas manter"
+input show2W = true "2W"
+input keep2W = 6 min 1 max 40 "2W: quantas manter"
+input show1M = true "1M"
+input keep1M = 6 min 1 max 40 "1M: quantas manter"
+
+input resD = 0.05 min 0.005 max 2 step 0.005 "Resolução 1D-5D (% do preço)"
+input resW = 0.15 min 0.01 max 5 step 0.01 "Resolução 1W-2W (% do preço)"
+input resM = 0.3 min 0.02 max 8 step 0.02 "Resolução 1M (% do preço)"
+input zonePct = 0.3 min 0.05 max 3 step 0.05 "Zona de proximidade à POC (%)"
+
+input rsiLen = 14 min 2 max 50 "RSI Length"
+input lbL = 5 min 1 max 20 "Pivot lookback esquerda"
+input lbR = 1 min 1 max 10 "Pivot lookback direita"
+input rgL = 5 min 1 max 100 "Mín. barras entre pivôs"
+input rgU = 60 min 2 max 300 "Máx. barras entre pivôs"
+input minSwing = 8 min 0 max 50 "Balanço mínimo do RSI"
+
+input requireVolume = true "Exigir volume mínimo no pivô"
+input volLookback = 20 min 5 max 200 "Nº velas média de volume"
+input minVolRatio = 0.8 min 0.1 max 5 step 0.1 "Volume mínimo (x média)"
+
+input cBull = #26a69a "Cor bull"
+input cBear = #ef5350 "Cor bear"
+input cPOC = #9c27b0 "Cor das POCs"
+input pocWidth = 1 min 1 max 4 "Espessura das linhas POC"
+input showPocLines = true "Desenhar linhas das POCs"
+
+newDay = changed(day)
+newWeek = changed(week)
+newMonth = changed(month)
+
+bsD = isna(tick) ? close * resD / 100 : max(tick, round(close * resD / 100 / tick) * tick)
+bsW = isna(tick) ? close * resW / 100 : max(tick, round(close * resW / 100 / tick) * tick)
+bsM = isna(tick) ? close * resM / 100 : max(tick, round(close * resM / 100 / tick) * tick)
+
+title("POC Sweep + RSI Div Alert")
+
+state dayIdx = 0
+state weekIdx = 0
+state monthIdx = 0
+if newDay {
+  dayIdx = dayIdx + 1
+}
+if newWeek {
+  weekIdx = weekIdx + 1
+}
+if newMonth {
+  monthIdx = monthIdx + 1
+}
+
+fn nearAny(nkList, ref, tol) {
+  found = false
+  n = nkList.size()
+  if n > 0 {
+    for i = 0 to n - 1 {
+      v = nkList.get(i)
+      if abs(v - ref) <= tol {
+        found = true
+      }
+    }
+  }
+  return found
+}
+
+state v1D = list()
+state b1D = na
+state s1D = na
+state p1D = na
+state pv1D = 0
+state open1D = na
+state nkX1D = list()
+state nkP1D = list()
+
+state v2D = list()
+state b2D = na
+state s2D = na
+state p2D = na
+state pv2D = 0
+state open2D = na
+state nkX2D = list()
+state nkP2D = list()
+
+state v3D = list()
+state b3D = na
+state s3D = na
+state p3D = na
+state pv3D = 0
+state open3D = na
+state nkX3D = list()
+state nkP3D = list()
+
+state v5D = list()
+state b5D = na
+state s5D = na
+state p5D = na
+state pv5D = 0
+state open5D = na
+state nkX5D = list()
+state nkP5D = list()
+
+state v1W = list()
+state b1W = na
+state s1W = na
+state p1W = na
+state pv1W = 0
+state open1W = na
+state nkX1W = list()
+state nkP1W = list()
+
+state v2W = list()
+state b2W = na
+state s2W = na
+state p2W = na
+state pv2W = 0
+state open2W = na
+state nkX2W = list()
+state nkP2W = list()
+
+state v1M = list()
+state b1M = na
+state s1M = na
+state p1M = na
+state pv1M = 0
+state open1M = na
+state nkX1M = list()
+state nkP1M = list()
+
+if bar == 0 {
+  open1D = dayIdx
+  open2D = dayIdx
+  open3D = dayIdx
+  open5D = dayIdx
+  open1W = weekIdx
+  open2W = weekIdx
+  open1M = monthIdx
+}
+
+if show1D and newDay and (isna(open1D) or dayIdx - open1D >= 1) and v1D.size() > 0 {
+  pocP = (p1D + 0.5) * s1D
+  nkP1D.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX1D.push(ext)
+    if nkX1D.size() > keep1D {
+      old = nkX1D.shift()
+      delete(old)
+    }
+  }
+  if nkP1D.size() > keep1D {
+    o1 = nkP1D.shift()
+  }
+  open1D = dayIdx
+}
+if show1D and (newDay or isna(s1D)) {
+  v1D.clear()
+  b1D = na
+  s1D = bsD
+  p1D = na
+  pv1D = 0
+}
+
+if show2D and newDay and (isna(open2D) or dayIdx - open2D >= 2) and v2D.size() > 0 {
+  pocP = (p2D + 0.5) * s2D
+  nkP2D.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX2D.push(ext)
+    if nkX2D.size() > keep2D {
+      old = nkX2D.shift()
+      delete(old)
+    }
+  }
+  if nkP2D.size() > keep2D {
+    o1 = nkP2D.shift()
+  }
+  open2D = dayIdx
+}
+if show2D and (isna(s2D) or (newDay and (isna(open2D) or dayIdx - open2D >= 2))) {
+  v2D.clear()
+  b2D = na
+  s2D = bsD
+  p2D = na
+  pv2D = 0
+}
+
+if show3D and newDay and (isna(open3D) or dayIdx - open3D >= 3) and v3D.size() > 0 {
+  pocP = (p3D + 0.5) * s3D
+  nkP3D.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX3D.push(ext)
+    if nkX3D.size() > keep3D {
+      old = nkX3D.shift()
+      delete(old)
+    }
+  }
+  if nkP3D.size() > keep3D {
+    o1 = nkP3D.shift()
+  }
+  open3D = dayIdx
+}
+if show3D and (isna(s3D) or (newDay and (isna(open3D) or dayIdx - open3D >= 3))) {
+  v3D.clear()
+  b3D = na
+  s3D = bsD
+  p3D = na
+  pv3D = 0
+}
+
+if show5D and newDay and (isna(open5D) or dayIdx - open5D >= 5) and v5D.size() > 0 {
+  pocP = (p5D + 0.5) * s5D
+  nkP5D.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX5D.push(ext)
+    if nkX5D.size() > keep5D {
+      old = nkX5D.shift()
+      delete(old)
+    }
+  }
+  if nkP5D.size() > keep5D {
+    o1 = nkP5D.shift()
+  }
+  open5D = dayIdx
+}
+if show5D and (isna(s5D) or (newDay and (isna(open5D) or dayIdx - open5D >= 5))) {
+  v5D.clear()
+  b5D = na
+  s5D = bsD
+  p5D = na
+  pv5D = 0
+}
+
+if show1W and newWeek and (isna(open1W) or weekIdx - open1W >= 1) and v1W.size() > 0 {
+  pocP = (p1W + 0.5) * s1W
+  nkP1W.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX1W.push(ext)
+    if nkX1W.size() > keep1W {
+      old = nkX1W.shift()
+      delete(old)
+    }
+  }
+  if nkP1W.size() > keep1W {
+    o1 = nkP1W.shift()
+  }
+  open1W = weekIdx
+}
+if show1W and (newWeek or isna(s1W)) {
+  v1W.clear()
+  b1W = na
+  s1W = bsW
+  p1W = na
+  pv1W = 0
+}
+
+if show2W and newWeek and (isna(open2W) or weekIdx - open2W >= 2) and v2W.size() > 0 {
+  pocP = (p2W + 0.5) * s2W
+  nkP2W.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX2W.push(ext)
+    if nkX2W.size() > keep2W {
+      old = nkX2W.shift()
+      delete(old)
+    }
+  }
+  if nkP2W.size() > keep2W {
+    o1 = nkP2W.shift()
+  }
+  open2W = weekIdx
+}
+if show2W and (isna(s2W) or (newWeek and (isna(open2W) or weekIdx - open2W >= 2))) {
+  v2W.clear()
+  b2W = na
+  s2W = bsW
+  p2W = na
+  pv2W = 0
+}
+
+if show1M and newMonth and (isna(open1M) or monthIdx - open1M >= 1) and v1M.size() > 0 {
+  pocP = (p1M + 0.5) * s1M
+  nkP1M.push(pocP)
+  if showPocLines {
+    ext = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 1), width = pocWidth, style = dotted, extend = right)
+    nkX1M.push(ext)
+    if nkX1M.size() > keep1M {
+      old = nkX1M.shift()
+      delete(old)
+    }
+  }
+  if nkP1M.size() > keep1M {
+    o1 = nkP1M.shift()
+  }
+  open1M = monthIdx
+}
+if show1M and (newMonth or isna(s1M)) {
+  v1M.clear()
+  b1M = na
+  s1M = bsM
+  p1M = na
+  pv1M = 0
+}
+
+if show1D and volume > 0 and not isna(s1D) {
+  lo = floor(low / s1D)
+  hi = floor(high / s1D)
+  if hi - lo < 1500 {
+    if v1D.size() == 0 {
+      b1D = lo
+      v1D.push(0)
+    }
+    if lo < b1D {
+      for k = 1 to b1D - lo {
+        v1D.unshift(0)
+      }
+      b1D = lo
+    }
+    topI = b1D + v1D.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v1D.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b1D
+      nv = v1D.get(j) + per
+      v1D.set(j, nv)
+      if nv > pv1D {
+        pv1D = nv
+        p1D = k
+      }
+    }
+  }
+}
+
+if show2D and volume > 0 and not isna(s2D) {
+  lo = floor(low / s2D)
+  hi = floor(high / s2D)
+  if hi - lo < 1500 {
+    if v2D.size() == 0 {
+      b2D = lo
+      v2D.push(0)
+    }
+    if lo < b2D {
+      for k = 1 to b2D - lo {
+        v2D.unshift(0)
+      }
+      b2D = lo
+    }
+    topI = b2D + v2D.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v2D.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b2D
+      nv = v2D.get(j) + per
+      v2D.set(j, nv)
+      if nv > pv2D {
+        pv2D = nv
+        p2D = k
+      }
+    }
+  }
+}
+
+if show3D and volume > 0 and not isna(s3D) {
+  lo = floor(low / s3D)
+  hi = floor(high / s3D)
+  if hi - lo < 1500 {
+    if v3D.size() == 0 {
+      b3D = lo
+      v3D.push(0)
+    }
+    if lo < b3D {
+      for k = 1 to b3D - lo {
+        v3D.unshift(0)
+      }
+      b3D = lo
+    }
+    topI = b3D + v3D.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v3D.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b3D
+      nv = v3D.get(j) + per
+      v3D.set(j, nv)
+      if nv > pv3D {
+        pv3D = nv
+        p3D = k
+      }
+    }
+  }
+}
+
+if show5D and volume > 0 and not isna(s5D) {
+  lo = floor(low / s5D)
+  hi = floor(high / s5D)
+  if hi - lo < 1500 {
+    if v5D.size() == 0 {
+      b5D = lo
+      v5D.push(0)
+    }
+    if lo < b5D {
+      for k = 1 to b5D - lo {
+        v5D.unshift(0)
+      }
+      b5D = lo
+    }
+    topI = b5D + v5D.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v5D.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b5D
+      nv = v5D.get(j) + per
+      v5D.set(j, nv)
+      if nv > pv5D {
+        pv5D = nv
+        p5D = k
+      }
+    }
+  }
+}
+
+if show1W and volume > 0 and not isna(s1W) {
+  lo = floor(low / s1W)
+  hi = floor(high / s1W)
+  if hi - lo < 1500 {
+    if v1W.size() == 0 {
+      b1W = lo
+      v1W.push(0)
+    }
+    if lo < b1W {
+      for k = 1 to b1W - lo {
+        v1W.unshift(0)
+      }
+      b1W = lo
+    }
+    topI = b1W + v1W.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v1W.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b1W
+      nv = v1W.get(j) + per
+      v1W.set(j, nv)
+      if nv > pv1W {
+        pv1W = nv
+        p1W = k
+      }
+    }
+  }
+}
+
+if show2W and volume > 0 and not isna(s2W) {
+  lo = floor(low / s2W)
+  hi = floor(high / s2W)
+  if hi - lo < 1500 {
+    if v2W.size() == 0 {
+      b2W = lo
+      v2W.push(0)
+    }
+    if lo < b2W {
+      for k = 1 to b2W - lo {
+        v2W.unshift(0)
+      }
+      b2W = lo
+    }
+    topI = b2W + v2W.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v2W.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b2W
+      nv = v2W.get(j) + per
+      v2W.set(j, nv)
+      if nv > pv2W {
+        pv2W = nv
+        p2W = k
+      }
+    }
+  }
+}
+
+if show1M and volume > 0 and not isna(s1M) {
+  lo = floor(low / s1M)
+  hi = floor(high / s1M)
+  if hi - lo < 1500 {
+    if v1M.size() == 0 {
+      b1M = lo
+      v1M.push(0)
+    }
+    if lo < b1M {
+      for k = 1 to b1M - lo {
+        v1M.unshift(0)
+      }
+      b1M = lo
+    }
+    topI = b1M + v1M.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        v1M.push(0)
+      }
+    }
+    per = volume / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - b1M
+      nv = v1M.get(j) + per
+      v1M.set(j, nv)
+      if nv > pv1M {
+        pv1M = nv
+        p1M = k
+      }
+    }
+  }
+}
+
+state prevClose = na
+state avgGain = na
+state avgLoss = na
+
+chg = isna(prevClose) ? 0 : close - prevClose
+gain = max(chg, 0)
+loss = max(0 - chg, 0)
+avgGain = isna(avgGain) ? gain : (avgGain * (rsiLen - 1) + gain) / rsiLen
+avgLoss = isna(avgLoss) ? loss : (avgLoss * (rsiLen - 1) + loss) / rsiLen
+prevClose = close
+rs = avgLoss == 0 ? 999999 : avgGain / avgLoss
+rsiVal = avgLoss == 0 ? 100 : (avgGain == 0 ? 0 : 100 - 100 / (1 + rs))
+
+state lowBuf = list()
+state highBuf = list()
+state volBuf = list()
+lowBuf.push(low)
+highBuf.push(high)
+volBuf.push(volume)
+if lowBuf.size() > lbR + 1 {
+  ol = lowBuf.shift()
+}
+if highBuf.size() > lbR + 1 {
+  oh = highBuf.shift()
+}
+if volBuf.size() > lbR + 1 {
+  ov = volBuf.shift()
+}
+lowLBR = lowBuf.size() == lbR + 1 ? lowBuf.get(0) : na
+highLBR = highBuf.size() == lbR + 1 ? highBuf.get(0) : na
+volLBR = volBuf.size() == lbR + 1 ? volBuf.get(0) : na
+
+rsiAtPL = pivotlow(rsiVal, lbL, lbR)
+rsiAtPH = pivothigh(rsiVal, lbL, lbR)
+plFound = not isna(rsiAtPL)
+phFound = not isna(rsiAtPH)
+
+state peakSincePL = na
+state troughSincePH = na
+peakSincePL = isna(peakSincePL) ? rsiVal : max(peakSincePL, rsiVal)
+troughSincePH = isna(troughSincePH) ? rsiVal : min(troughSincePH, rsiVal)
+
+state lastRsiPL = na
+state lastLowPL = na
+state barsSincePL = 0
+state lastRsiPH = na
+state lastHighPH = na
+state barsSincePH = 0
+
+barsSincePL = barsSincePL + 1
+barsSincePH = barsSincePH + 1
+
+bullDiv = false
+if plFound and not isna(lowLBR) {
+  inRange = barsSincePL >= rgL and barsSincePL <= rgU
+  rsiHL = not isna(lastRsiPL) and rsiAtPL > lastRsiPL
+  priceLL = not isna(lastLowPL) and lowLBR < lastLowPL
+  refPeak = isna(lastRsiPL) ? rsiAtPL : max(rsiAtPL, lastRsiPL)
+  swingOk = minSwing <= 0 or (not isna(peakSincePL) and peakSincePL - refPeak >= minSwing)
+  bullDiv = inRange and rsiHL and priceLL and swingOk
+  lastRsiPL = rsiAtPL
+  lastLowPL = lowLBR
+  peakSincePL = rsiAtPL
+  barsSincePL = 0
+}
+
+bearDiv = false
+if phFound and not isna(highLBR) {
+  inRangeB = barsSincePH >= rgL and barsSincePH <= rgU
+  rsiLH = not isna(lastRsiPH) and rsiAtPH < lastRsiPH
+  priceHH = not isna(lastHighPH) and highLBR > lastHighPH
+  refTrough = isna(lastRsiPH) ? rsiAtPH : min(rsiAtPH, lastRsiPH)
+  swingOkB = minSwing <= 0 or (not isna(troughSincePH) and refTrough - troughSincePH >= minSwing)
+  bearDiv = inRangeB and rsiLH and priceHH and swingOkB
+  lastRsiPH = rsiAtPH
+  lastHighPH = highLBR
+  troughSincePH = rsiAtPH
+  barsSincePH = 0
+}
+
+volAvg = sma(volume, volLookback)
+volOk = not requireVolume or (not isna(volLBR) and volAvg > 0 and volLBR >= volAvg * minVolRatio)
+
+tol = close * zonePct / 100
+nearPocBull = not isna(lowLBR) and (nearAny(nkP1D, lowLBR, tol) or nearAny(nkP2D, lowLBR, tol) or nearAny(nkP3D, lowLBR, tol) or nearAny(nkP5D, lowLBR, tol) or nearAny(nkP1W, lowLBR, tol) or nearAny(nkP2W, lowLBR, tol) or nearAny(nkP1M, lowLBR, tol))
+nearPocBear = not isna(highLBR) and (nearAny(nkP1D, highLBR, tol) or nearAny(nkP2D, highLBR, tol) or nearAny(nkP3D, highLBR, tol) or nearAny(nkP5D, highLBR, tol) or nearAny(nkP1W, highLBR, tol) or nearAny(nkP2W, highLBR, tol) or nearAny(nkP1M, highLBR, tol))
+
+bullSetup = bullDiv and volOk and nearPocBull
+bearSetup = bearDiv and volOk and nearPocBear
+
+mark(bullSetup, "SWEEP+DIV", below, cBull)
+mark(bearSetup, "SWEEP+DIV", above, cBear)
+
+alert(bullSetup, "Sweep + divergência BULLISH numa zona de POC")
+alert(bearSetup, "Sweep + divergência BEARISH numa zona de POC")
