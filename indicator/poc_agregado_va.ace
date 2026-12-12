@@ -1,0 +1,551 @@
+// ═══════════════════════════════════════════════════════════════════
+//  POC + VALUE AREA AGREGADOS  ·  Ace Script · Hub Terminal
+//
+//  · Volume profile DIÁRIO e SEMANAL (sessões UTC) feito com o volume
+//    SOMADO das corretoras escolhidas (spot + perp).
+//  · POC, VAH e VAL em desenvolvimento (dia e semana) -- traços limpos
+//    que se reposicionam vela a vela, sem deixar rasto a seguir o preço.
+//  · POC e Value Area do período anterior (dia e semana): ficam "naked"
+//    -- uma linha fixa marca o período fechado, estendida para a
+//    direita até o preço lhe tocar; depois passa a cinzento.
+//  · Histograma do perfil à direita do preço (opcional).
+//
+//  Nota: o Ace Script só lê barras (OHLCV), não o footprint. O perfil é
+//  por isso aproximado: o volume de cada barra é repartido por igual
+//  pelos níveis entre a mínima e a máxima. Em gráficos de 1m-5m a
+//  aproximação fica muito perto do perfil real.
+//
+//  Sem order flow/sinais/tabela aqui de propósito -- isso é feito pelos
+//  painéis nativos do Hub (Footprint, DOM, Heatmap, etc.).
+// ═══════════════════════════════════════════════════════════════════
+
+// ───────────── Perfil ─────────────
+input resD = 0.05 min 0.005 max 2 step 0.005 "Resolução perfil diário (% do preço)"
+input resW = 0.15 min 0.01 max 5 step 0.01 "Resolução perfil semanal (% do preço)"
+input vaPct = 70 min 50 max 95 "Value Area (%)"
+input showDevPOC = true "POC em desenvolvimento (dia + semana)"
+input showDevVA = true "Value Area em desenvolvimento (dia + semana)"
+input showPrevVA = true "VAH / VAL anteriores (dia e semana)"
+input showWeekly = true "Perfil semanal (POC + VA)"
+input showNaked = true "POCs naked (até serem tocadas)"
+input maxNaked = 24 min 1 max 60 "Máx. níveis naked em simultâneo"
+input profSrc = "Diário" from "Diário", "Semanal", "Nenhum" "Histograma do perfil"
+input profWidth = 30 min 5 max 150 "Largura do histograma (barras)"
+input profRows = 60 min 10 max 150 "Linhas do histograma"
+
+// ───────────── Corretoras agregadas ─────────────
+input mBinP = true "Binance Perp"
+input mBinS = true "Binance Spot"
+input mBybP = true "Bybit Perp"
+input mBybS = true "Bybit Spot"
+input mOkxP = true "OKX Perp"
+input mOkxS = false "OKX Spot"
+input mCbS = true "Coinbase Spot"
+
+// ───────────── Toques ─────────────
+input tolPct = 0.03 min 0 max 1 step 0.005 "Tolerância de toque (% do preço)"
+
+// ───────────── Aspeto ─────────────
+input cPOC = #ffb300 "Cor POC diário"
+input cWeek = #b388ff "Cor POC semanal"
+input cVA = #4fc3f7 "Cor Value Area"
+
+// ═══════════════════════════════════════════════════════════════════
+//  1. VOLUME AGREGADO (só volume -- sem order flow)
+// ═══════════════════════════════════════════════════════════════════
+vBP = nz(volume("binance-perp"))
+vBS = nz(volume("binance-spot"))
+vYP = nz(volume("bybit-perp"))
+vYS = nz(volume("bybit-spot"))
+vOP = nz(volume("okx-perp"))
+vOS = nz(volume("okx-spot"))
+vCS = nz(volume("coinbase-spot"))
+
+nSel = mBinP + mBinS + mBybP + mBybS + mOkxP + mOkxS + mCbS
+aggVol = nSel > 0 ? mBinP * vBP + mBinS * vBS + mBybP * vYP + mBybS * vYS + mOkxP * vOP + mOkxS * vOS + mCbS * vCS : volume
+
+newDay = changed(day)
+newWeek = changed(week)
+
+tolAbs = close * tolPct / 100
+candBsD = isna(tick) ? close * resD / 100 : max(tick, round(close * resD / 100 / tick) * tick)
+candBsW = isna(tick) ? close * resW / 100 : max(tick, round(close * resW / 100 / tick) * tick)
+
+// Value Area de um perfil: devolve os offsets (acima, abaixo) do POC
+fn vaBounds(vols, pocIdx, base, total) {
+  target = total * vaPct / 100
+  up = pocIdx - base
+  dn = up
+  acc = vols.get(up)
+  n = vols.size()
+  while acc < target {
+    vu = -1
+    if up + 1 < n {
+      vu = vols.get(up + 1)
+    }
+    vd = -1
+    if dn > 0 {
+      vd = vols.get(dn - 1)
+    }
+    if vu < 0 and vd < 0 {
+      break
+    }
+    if vu >= vd {
+      up = up + 1
+      acc = acc + vu
+    } else {
+      dn = dn - 1
+      acc = acc + vd
+    }
+  }
+  return up, dn
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  2. ESTADO
+// ═══════════════════════════════════════════════════════════════════
+state dVols = list()
+state dBase = na
+state dBs = na
+state dPocIdx = na
+state dPocVol = 0
+state dTotal = 0
+state dStart = 0
+state dVaHi = na
+state dVaLo = na
+state dSessions = 0
+state prevDPOC = na
+state prevDVAH = na
+state prevDVAL = na
+
+state wVols = list()
+state wBase = na
+state wBs = na
+state wPocIdx = na
+state wPocVol = 0
+state wTotal = 0
+state wStart = 0
+state wVaHi = na
+state wVaLo = na
+state wSessions = 0
+state prevWPOC = na
+state prevWVAH = na
+state prevWVAL = na
+
+// listas partilhadas dos níveis "naked" -- kind: 1=POC D 2=POC W 3=VAH D 4=VAL D 5=VAH W 6=VAL W
+state nkPrice = list()
+state nkExt = list()
+state nkKind = list()
+state nkFrom = list()
+state nkLabels = list()
+state profBoxes = list()
+state tmp = list()
+
+// linhas "ao vivo" do período em curso
+state liDPOC = na
+state liDPOClbl = na
+state liDVAH = na
+state liDVAHlbl = na
+state liDVAL = na
+state liDVALlbl = na
+state liWPOC = na
+state liWPOClbl = na
+state liWVAH = na
+state liWVAHlbl = na
+state liWVAL = na
+state liWVALlbl = na
+
+// ═══════════════════════════════════════════════════════════════════
+//  3. FECHO DE SESSÃO → níveis fixos + naked
+// ═══════════════════════════════════════════════════════════════════
+if newDay and dVols.size() > 0 {
+  pocP = (dPocIdx + 0.5) * dBs
+  vahP = (dVaHi + 1) * dBs
+  valP = dVaLo * dBs
+  if dSessions > 0 {
+    prevDPOC = pocP
+    prevDVAH = vahP
+    prevDVAL = valP
+    segPoc = line(dStart, pocP, bar - 1, pocP, color = alpha(cPOC, 0.9), width = 2, style = dotted)
+    segVah = line(dStart, vahP, bar - 1, vahP, color = alpha(cVA, 0.55), width = 1, style = dotted)
+    segVal = line(dStart, valP, bar - 1, valP, color = alpha(cVA, 0.55), width = 1, style = dotted)
+    if showNaked {
+      extPoc = line(bar - 1, pocP, bar, pocP, color = alpha(cPOC, 0.85), width = 1, style = dashed)
+      nkPrice.push(pocP)
+      nkExt.push(extPoc)
+      nkKind.push(1)
+      nkFrom.push(bar)
+    }
+    if showPrevVA {
+      extVah = line(bar - 1, vahP, bar, vahP, color = alpha(cVA, 0.65), width = 1, style = dashed)
+      nkPrice.push(vahP)
+      nkExt.push(extVah)
+      nkKind.push(3)
+      nkFrom.push(bar)
+      extVal = line(bar - 1, valP, bar, valP, color = alpha(cVA, 0.65), width = 1, style = dashed)
+      nkPrice.push(valP)
+      nkExt.push(extVal)
+      nkKind.push(4)
+      nkFrom.push(bar)
+    }
+  }
+  dSessions = dSessions + 1
+}
+if newDay or isna(dBs) {
+  dVols.clear()
+  dBase = na
+  dBs = candBsD
+  dPocIdx = na
+  dPocVol = 0
+  dTotal = 0
+  dStart = bar
+  dVaHi = na
+  dVaLo = na
+}
+
+if newWeek and wVols.size() > 0 and showWeekly {
+  wpP = (wPocIdx + 0.5) * wBs
+  wvahP = (wVaHi + 1) * wBs
+  wvalP = wVaLo * wBs
+  if wSessions > 0 {
+    prevWPOC = wpP
+    prevWVAH = wvahP
+    prevWVAL = wvalP
+    wsegPoc = line(wStart, wpP, bar - 1, wpP, color = alpha(cWeek, 0.9), width = 3, style = dotted)
+    wsegVah = line(wStart, wvahP, bar - 1, wvahP, color = alpha(cVA, 0.55), width = 2, style = dotted)
+    wsegVal = line(wStart, wvalP, bar - 1, wvalP, color = alpha(cVA, 0.55), width = 2, style = dotted)
+    if showNaked {
+      wextPoc = line(bar - 1, wpP, bar, wpP, color = alpha(cWeek, 0.85), width = 2, style = dashed)
+      nkPrice.push(wpP)
+      nkExt.push(wextPoc)
+      nkKind.push(2)
+      nkFrom.push(bar)
+    }
+    if showPrevVA {
+      wextVah = line(bar - 1, wvahP, bar, wvahP, color = alpha(cVA, 0.65), width = 2, style = dashed)
+      nkPrice.push(wvahP)
+      nkExt.push(wextVah)
+      nkKind.push(5)
+      nkFrom.push(bar)
+      wextVal = line(bar - 1, wvalP, bar, wvalP, color = alpha(cVA, 0.65), width = 2, style = dashed)
+      nkPrice.push(wvalP)
+      nkExt.push(wextVal)
+      nkKind.push(6)
+      nkFrom.push(bar)
+    }
+  }
+  wSessions = wSessions + 1
+}
+if newWeek or isna(wBs) {
+  wVols.clear()
+  wBase = na
+  wBs = candBsW
+  wPocIdx = na
+  wPocVol = 0
+  wTotal = 0
+  wStart = bar
+  wVaHi = na
+  wVaLo = na
+}
+
+// Limite de níveis naked: o mais antigo deixa de ser seguido
+while nkPrice.size() > maxNaked {
+  set_x2(nkExt.get(0), bar)
+  r1 = nkPrice.shift()
+  r2 = nkExt.shift()
+  r3 = nkKind.shift()
+  r4 = nkFrom.shift()
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  4. TOQUES NOS NÍVEIS NAKED
+// ═══════════════════════════════════════════════════════════════════
+nk0 = nkPrice.size()
+if nk0 > 0 {
+  for i = nk0 - 1 to 0 by -1 {
+    p = nkPrice.get(i)
+    if bar >= nkFrom.get(i) and low <= p + tolAbs and high >= p - tolAbs {
+      set_x2(nkExt.get(i), bar)
+      set_color(nkExt.get(i), alpha(gray, 0.35))
+      q1 = nkPrice.remove(i)
+      q2 = nkExt.remove(i)
+      q3 = nkKind.remove(i)
+      q4 = nkFrom.remove(i)
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  5. ACUMULAR O VOLUME AGREGADO NOS PERFIS
+// ═══════════════════════════════════════════════════════════════════
+// --- diário ---
+if aggVol > 0 and not isna(dBs) {
+  lo = floor(low / dBs)
+  hi = floor(high / dBs)
+  if hi - lo < 1500 {
+    if dVols.size() == 0 {
+      dBase = lo
+      dVols.push(0)
+    }
+    if lo < dBase {
+      for k = 1 to dBase - lo {
+        dVols.unshift(0)
+      }
+      dBase = lo
+    }
+    topI = dBase + dVols.size() - 1
+    if hi > topI {
+      for k = 1 to hi - topI {
+        dVols.push(0)
+      }
+    }
+    per = aggVol / (hi - lo + 1)
+    for k = lo to hi {
+      j = k - dBase
+      nv = dVols.get(j) + per
+      dVols.set(j, nv)
+      if nv > dPocVol {
+        dPocVol = nv
+        dPocIdx = k
+      }
+    }
+    dTotal = dTotal + aggVol
+  }
+}
+
+// --- semanal ---
+if showWeekly and aggVol > 0 and not isna(wBs) {
+  wlo = floor(low / wBs)
+  whi = floor(high / wBs)
+  if whi - wlo < 1500 {
+    if wVols.size() == 0 {
+      wBase = wlo
+      wVols.push(0)
+    }
+    if wlo < wBase {
+      for k = 1 to wBase - wlo {
+        wVols.unshift(0)
+      }
+      wBase = wlo
+    }
+    wTopI = wBase + wVols.size() - 1
+    if whi > wTopI {
+      for k = 1 to whi - wTopI {
+        wVols.push(0)
+      }
+    }
+    wPer = aggVol / (whi - wlo + 1)
+    for k = wlo to whi {
+      j = k - wBase
+      nv = wVols.get(j) + wPer
+      wVols.set(j, nv)
+      if nv > wPocVol {
+        wPocVol = nv
+        wPocIdx = k
+      }
+    }
+    wTotal = wTotal + aggVol
+  }
+}
+
+// --- Value Area diária em desenvolvimento ---
+if dVols.size() > 0 and not isna(dPocIdx) {
+  up, dn = vaBounds(dVols, dPocIdx, dBase, dTotal)
+  dVaHi = dBase + up
+  dVaLo = dBase + dn
+}
+
+// --- Value Area semanal em desenvolvimento ---
+if showWeekly and wVols.size() > 0 and not isna(wPocIdx) {
+  wup, wdn = vaBounds(wVols, wPocIdx, wBase, wTotal)
+  wVaHi = wBase + wup
+  wVaLo = wBase + wdn
+}
+
+dPOC = (dPocIdx + 0.5) * dBs
+dVAH = (dVaHi + 1) * dBs
+dVAL = dVaLo * dBs
+wPOC = (wPocIdx + 0.5) * wBs
+wVAH = (wVaHi + 1) * wBs
+wVAL = wVaLo * wBs
+
+// ═══════════════════════════════════════════════════════════════════
+//  6. LINHAS "AO VIVO" DO PERÍODO EM CURSO (sem rasto a seguir o preço)
+// ═══════════════════════════════════════════════════════════════════
+title("POC + Value Area Agregados")
+
+if showDevPOC and not isna(dPOC) {
+  liDPOC = isna(liDPOC) ? line(bar, dPOC, bar + 1, dPOC, color = alpha(cPOC, 0.9), width = 2, style = dashed, extend = right) : liDPOC
+  set_xy1(liDPOC, bar, dPOC)
+  set_xy2(liDPOC, bar + 1, dPOC)
+  liDPOClbl = isna(liDPOClbl) ? label(bar + 1, dPOC, "POC", color = na, textcolor = cPOC, place = left, size = tiny, box = false) : liDPOClbl
+  set_xy(liDPOClbl, bar + 1, dPOC)
+}
+if showDevVA and not isna(dVAH) {
+  liDVAH = isna(liDVAH) ? line(bar, dVAH, bar + 1, dVAH, color = alpha(cVA, 0.75), width = 1, style = dashed, extend = right) : liDVAH
+  set_xy1(liDVAH, bar, dVAH)
+  set_xy2(liDVAH, bar + 1, dVAH)
+  liDVAHlbl = isna(liDVAHlbl) ? label(bar + 1, dVAH, "VAH", color = na, textcolor = cVA, place = left, size = tiny, box = false) : liDVAHlbl
+  set_xy(liDVAHlbl, bar + 1, dVAH)
+}
+if showDevVA and not isna(dVAL) {
+  liDVAL = isna(liDVAL) ? line(bar, dVAL, bar + 1, dVAL, color = alpha(cVA, 0.75), width = 1, style = dashed, extend = right) : liDVAL
+  set_xy1(liDVAL, bar, dVAL)
+  set_xy2(liDVAL, bar + 1, dVAL)
+  liDVALlbl = isna(liDVALlbl) ? label(bar + 1, dVAL, "VAL", color = na, textcolor = cVA, place = left, size = tiny, box = false) : liDVALlbl
+  set_xy(liDVALlbl, bar + 1, dVAL)
+}
+
+if showWeekly and showDevPOC and not isna(wPOC) {
+  liWPOC = isna(liWPOC) ? line(bar, wPOC, bar + 1, wPOC, color = alpha(cWeek, 0.9), width = 3, style = dashed, extend = right) : liWPOC
+  set_xy1(liWPOC, bar, wPOC)
+  set_xy2(liWPOC, bar + 1, wPOC)
+  liWPOClbl = isna(liWPOClbl) ? label(bar + 1, wPOC, "POC W", color = na, textcolor = cWeek, place = left, size = tiny, box = false) : liWPOClbl
+  set_xy(liWPOClbl, bar + 1, wPOC)
+}
+if showWeekly and showDevVA and not isna(wVAH) {
+  liWVAH = isna(liWVAH) ? line(bar, wVAH, bar + 1, wVAH, color = alpha(cVA, 0.75), width = 2, style = dashed, extend = right) : liWVAH
+  set_xy1(liWVAH, bar, wVAH)
+  set_xy2(liWVAH, bar + 1, wVAH)
+  liWVAHlbl = isna(liWVAHlbl) ? label(bar + 1, wVAH, "VAH W", color = na, textcolor = cVA, place = left, size = tiny, box = false) : liWVAHlbl
+  set_xy(liWVAHlbl, bar + 1, wVAH)
+}
+if showWeekly and showDevVA and not isna(wVAL) {
+  liWVAL = isna(liWVAL) ? line(bar, wVAL, bar + 1, wVAL, color = alpha(cVA, 0.75), width = 2, style = dashed, extend = right) : liWVAL
+  set_xy1(liWVAL, bar, wVAL)
+  set_xy2(liWVAL, bar + 1, wVAL)
+  liWVALlbl = isna(liWVALlbl) ? label(bar + 1, wVAL, "VAL W", color = na, textcolor = cVA, place = left, size = tiny, box = false) : liWVALlbl
+  set_xy(liWVALlbl, bar + 1, wVAL)
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  7. FORMATAÇÃO (só usada nas etiquetas naked)
+// ═══════════════════════════════════════════════════════════════════
+fn pctTxt(lv) {
+  t = "—"
+  if not isna(lv) {
+    d = (lv - close) / close * 100
+    t = (d >= 0 ? "+" : "") + str(d, 2) + "%"
+  }
+  return t
+}
+
+fn kindTag(kd) {
+  tag = "?"
+  if kd == 1 {
+    tag = "nPOC D"
+  } else if kd == 2 {
+    tag = "nPOC W"
+  } else if kd == 3 {
+    tag = "VAH D"
+  } else if kd == 4 {
+    tag = "VAL D"
+  } else if kd == 5 {
+    tag = "VAH W"
+  } else {
+    tag = "VAL W"
+  }
+  return tag
+}
+
+fn kindColor(kd) {
+  c = cVA
+  if kd == 1 {
+    c = cPOC
+  } else if kd == 2 {
+    c = cWeek
+  }
+  return c
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  8. ÚLTIMA BARRA: histograma + rótulos dos níveis naked
+// ═══════════════════════════════════════════════════════════════════
+if islast {
+  if profBoxes.size() > 0 {
+    for i = 0 to profBoxes.size() - 1 {
+      delete(profBoxes.get(i))
+    }
+    profBoxes.clear()
+  }
+  if nkLabels.size() > 0 {
+    for i = 0 to nkLabels.size() - 1 {
+      delete(nkLabels.get(i))
+    }
+    nkLabels.clear()
+  }
+
+  x1 = bar + 3
+  lblX = profSrc == "Nenhum" ? bar + 3 : bar + 5 + profWidth
+
+  if nkPrice.size() > 0 {
+    for i = 0 to nkPrice.size() - 1 {
+      p = nkPrice.get(i)
+      kd = nkKind.get(i)
+      set_x2(nkExt.get(i), lblX)
+      lc = kindColor(kd)
+      tg = kindTag(kd) + " " + str(p, decimals) + "  " + pctTxt(p)
+      lb = label(lblX, p, tg, color = lc, textcolor = lc, place = right, size = tiny, box = false)
+      nkLabels.push(lb)
+    }
+  }
+
+  // --- histograma do perfil ---
+  useW = profSrc == "Semanal"
+  if profSrc != "Nenhum" {
+    tmp.clear()
+    pBase = useW ? wBase : dBase
+    pBs = useW ? wBs : dBs
+    pTot = useW ? wTotal : dTotal
+    pPoc = useW ? wPocIdx : dPocIdx
+    if useW {
+      if wVols.size() > 0 {
+        for i = 0 to wVols.size() - 1 {
+          tmp.push(wVols.get(i))
+        }
+      }
+    } else {
+      if dVols.size() > 0 {
+        for i = 0 to dVols.size() - 1 {
+          tmp.push(dVols.get(i))
+        }
+      }
+    }
+    pn = tmp.size()
+    if pn > 0 and not isna(pPoc) {
+      pUp, pDn = vaBounds(tmp, pPoc, pBase, pTot)
+      vaHiI = pBase + pUp
+      vaLoI = pBase + pDn
+
+      grp = max(1, ceil(pn / profRows))
+      rows = ceil(pn / grp)
+      maxRow = 0
+      for r = 0 to rows - 1 {
+        s = 0
+        for k = r * grp to min(pn - 1, r * grp + grp - 1) {
+          s = s + tmp.get(k)
+        }
+        maxRow = max(maxRow, s)
+      }
+      for r = 0 to rows - 1 {
+        s = 0
+        for k = r * grp to min(pn - 1, r * grp + grp - 1) {
+          s = s + tmp.get(k)
+        }
+        a0 = pBase + r * grp
+        a1 = pBase + min(pn - 1, r * grp + grp - 1)
+        isPoc = pPoc >= a0 and pPoc <= a1
+        inVA = a1 >= vaLoI and a0 <= vaHiI
+        col = isPoc ? alpha(useW ? cWeek : cPOC, 0.9) : inVA ? alpha(cVA, 0.42) : alpha(gray, 0.18)
+        y1 = a0 * pBs
+        y2 = (a1 + 1) * pBs
+        gapY = (y2 - y1) * 0.12
+        x2 = x1 + max(1, round(profWidth * s / maxRow))
+        if s > 0 {
+          bx = box(x1, y1 + gapY, x2, y2 - gapY, color = col, border = col, width = 1)
+          profBoxes.push(bx)
+        }
+      }
+    }
+  }
+}
