@@ -1,22 +1,3 @@
-// ═══════════════════════════════════════════════════════════════════
-//  POC MULTI-TIMEFRAME AGREGADO  ·  Ace Script · Hub Terminal
-//
-//  POCs de calendário em 7 períodos: 1D, 2D, 3D, 5D, 1W, 2W, 1M.
-//  Cada período fecha e cria uma POC "naked" (traço tracejado, cor
-//  única, estendido para a direita) que fica marcada até o preço lhe
-//  tocar -- aí esbate para cinzento. Cada período guarda só as últimas
-//  N POCs (configurável), para não encher o chart.
-//  POC de cada período em desenvolvimento = traço que se reposiciona
-//  vela a vela, sem deixar rasto (não é um plot a seguir o preço).
-//
-//  Volume = SOMA das corretoras escolhidas (spot + perp), em vez de só
-//  o símbolo do chart.
-//
-//  Sem Value Area, sem order flow, sem tabela aqui de propósito -- é só
-//  os níveis de POC, essenciais e limpos.
-// ═══════════════════════════════════════════════════════════════════
-
-// ───────────── Corretoras agregadas ─────────────
 input mBinP = true "Binance Perp"
 input mBinS = true "Binance Spot"
 input mBybP = true "Bybit Perp"
@@ -25,7 +6,6 @@ input mOkxP = true "OKX Perp"
 input mOkxS = false "OKX Spot"
 input mCbS = true "Coinbase Spot"
 
-// ───────────── Períodos (mostrar · quantas manter) ─────────────
 input show1D = true "1D"
 input keep1D = 15 min 1 max 40 "1D: quantas manter"
 input show2D = true "2D"
@@ -42,21 +22,15 @@ input show1M = true "1M"
 input keep1M = 6 min 1 max 40 "1M: quantas manter"
 input showLive = true "POC do período atual (tracejado)"
 
-// ───────────── Resolução do histograma por grupo de período ─────────────
 input resD = 0.05 min 0.005 max 2 step 0.005 "Resolução 1D-5D (% do preço)"
 input resW = 0.15 min 0.01 max 5 step 0.01 "Resolução 1W-2W (% do preço)"
 input resM = 0.3 min 0.02 max 8 step 0.02 "Resolução 1M (% do preço)"
 
-// ───────────── Toques ─────────────
 input tolPct = 0.03 min 0 max 1 step 0.005 "Tolerância de toque (% do preço)"
 
-// ───────────── Aspeto ─────────────
 input cPOC = #ffb300 "Cor das POCs"
 input pocWidth = 2 min 1 max 4 "Espessura das linhas"
 
-// ═══════════════════════════════════════════════════════════════════
-//  1. VOLUME AGREGADO
-// ═══════════════════════════════════════════════════════════════════
 vBP = nz(volume("binance-perp"))
 vBS = nz(volume("binance-spot"))
 vYP = nz(volume("bybit-perp"))
@@ -79,7 +53,6 @@ bsM = isna(tick) ? close * resM / 100 : max(tick, round(close * resM / 100 / tic
 
 title("POC Multi-Timeframe Agregado")
 
-// contadores de períodos decorridos, para medir "já passaram N dias/semanas/meses"
 state dayIdx = 0
 state weekIdx = 0
 state monthIdx = 0
@@ -102,9 +75,6 @@ fn pctTxt(lv) {
   return t
 }
 
-// ═══════════════════════════════════════════════════════════════════
-//  2. ESTADO -- um bloco por período (1D 2D 3D 5D 1W 2W 1M)
-// ═══════════════════════════════════════════════════════════════════
 state v1D = list()
 state b1D = na
 state s1D = na
@@ -205,10 +175,6 @@ state liL1M = na
 
 state nkLabels = list()
 
-// ═══════════════════════════════════════════════════════════════════
-//  3. FECHO DE PERÍODO → linha fixa + naked (um bloco por período)
-// ═══════════════════════════════════════════════════════════════════
-// --- 1D ---
 if show1D and newDay and (isna(open1D) or dayIdx - open1D >= 1) and v1D.size() > 0 {
   pocP = (p1D + 0.5) * s1D
   if o1D > 0 {
@@ -237,7 +203,6 @@ if show1D and (newDay or isna(s1D)) {
   o1D = bar
 }
 
-// --- 2D ---
 if show2D and newDay and (isna(open2D) or dayIdx - open2D >= 2) and v2D.size() > 0 {
   pocP = (p2D + 0.5) * s2D
   if o2D > 0 {
@@ -266,7 +231,6 @@ if show2D and (isna(s2D) or (newDay and (isna(open2D) or dayIdx - open2D >= 2)))
   o2D = bar
 }
 
-// --- 3D ---
 if show3D and newDay and (isna(open3D) or dayIdx - open3D >= 3) and v3D.size() > 0 {
   pocP = (p3D + 0.5) * s3D
   if o3D > 0 {
@@ -295,7 +259,6 @@ if show3D and (isna(s3D) or (newDay and (isna(open3D) or dayIdx - open3D >= 3)))
   o3D = bar
 }
 
-// --- 5D ---
 if show5D and newDay and (isna(open5D) or dayIdx - open5D >= 5) and v5D.size() > 0 {
   pocP = (p5D + 0.5) * s5D
   if o5D > 0 {
@@ -324,7 +287,6 @@ if show5D and (isna(s5D) or (newDay and (isna(open5D) or dayIdx - open5D >= 5)))
   o5D = bar
 }
 
-// --- 1W ---
 if show1W and newWeek and (isna(open1W) or weekIdx - open1W >= 1) and v1W.size() > 0 {
   pocP = (p1W + 0.5) * s1W
   if o1W > 0 {
@@ -353,7 +315,6 @@ if show1W and (newWeek or isna(s1W)) {
   o1W = bar
 }
 
-// --- 2W ---
 if show2W and newWeek and (isna(open2W) or weekIdx - open2W >= 2) and v2W.size() > 0 {
   pocP = (p2W + 0.5) * s2W
   if o2W > 0 {
@@ -382,7 +343,6 @@ if show2W and (isna(s2W) or (newWeek and (isna(open2W) or weekIdx - open2W >= 2)
   o2W = bar
 }
 
-// --- 1M ---
 if show1M and newMonth and (isna(open1M) or monthIdx - open1M >= 1) and v1M.size() > 0 {
   pocP = (p1M + 0.5) * s1M
   if o1M > 0 {
@@ -411,9 +371,6 @@ if show1M and (newMonth or isna(s1M)) {
   o1M = bar
 }
 
-// ═══════════════════════════════════════════════════════════════════
-//  4. TOQUES NOS NÍVEIS NAKED (um bloco por período)
-// ═══════════════════════════════════════════════════════════════════
 if nkP1D.size() > 0 {
   for i = nkP1D.size() - 1 to 0 by -1 {
     p = nkP1D.get(i)
@@ -499,9 +456,6 @@ if nkP1M.size() > 0 {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════
-//  5. ACUMULAR O VOLUME AGREGADO (um bloco por período)
-// ═══════════════════════════════════════════════════════════════════
 if show1D and aggVol > 0 and not isna(s1D) {
   lo = floor(low / s1D)
   hi = floor(high / s1D)
@@ -740,9 +694,6 @@ if show1M and aggVol > 0 and not isna(s1M) {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════
-//  6. LINHA "AO VIVO" DO POC EM CURSO (um bloco por período)
-// ═══════════════════════════════════════════════════════════════════
 if show1D and showLive and not isna(p1D) {
   pocP = (p1D + 0.5) * s1D
   li1D = isna(li1D) ? line(bar, pocP, bar + 1, pocP, color = alpha(cPOC, 0.9), width = pocWidth, style = dashed, extend = right) : li1D
@@ -800,9 +751,6 @@ if show1M and showLive and not isna(p1M) {
   set_xy(liL1M, bar + 1, pocP)
 }
 
-// ═══════════════════════════════════════════════════════════════════
-//  7. ÚLTIMA BARRA: rótulos dos níveis naked
-// ═══════════════════════════════════════════════════════════════════
 if islast {
   if nkLabels.size() > 0 {
     for i = 0 to nkLabels.size() - 1 {
