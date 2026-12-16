@@ -13,13 +13,13 @@ validado em 24/11, ~2200 contratos validos dentro de 21 dias).
 from openbb import obb
 
 
-def fetch_qqq_chain_df():
-    """Devolve (df, spot) com a chain completa QQQ (todas as expiracoes).
-    Tenta Cboe primeiro (caso o bloqueio da Cloudflare se resolva), com
-    fallback automatico para yfinance se falhar."""
+def fetch_qqq_chain_df(symbol="QQQ"):
+    """Devolve (df, spot) com a chain completa do ETF (QQQ por omissao, SPY
+    para o ES). Tenta Cboe primeiro (caso o bloqueio da Cloudflare se
+    resolva), com fallback automatico para yfinance se falhar."""
     try:
-        df = obb.derivatives.options.chains("QQQ", provider="cboe").to_dataframe()
+        df = obb.derivatives.options.chains(symbol, provider="cboe").to_dataframe()
     except Exception:
-        df = obb.derivatives.options.chains("QQQ", provider="yfinance").to_dataframe()
+        df = obb.derivatives.options.chains(symbol, provider="yfinance").to_dataframe()
     spot = float(df["underlying_price"].iloc[0])
     return df, spot

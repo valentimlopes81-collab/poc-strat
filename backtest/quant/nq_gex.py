@@ -3,7 +3,9 @@ Ver gex_common.py para a metodologia e avisos. Chain via Cboe (OpenBB) desde
 10/11 — substitui o fetch por crumb a Yahoo, que sofria rate-limit quase todos
 os dias (ver quant_bias.md 10/11 para o historico da decisao).
 
-Uso: python3 backtest/quant/nq_gex.py [nq_price_atual]
+Com --es faz o mesmo para o S&P: opcoes SPY convertidas em pontos ES=F.
+
+Uso: python3 backtest/quant/nq_gex.py [--es] [preco_futuro_atual]
 """
 import datetime
 import json
@@ -17,13 +19,16 @@ from openbb_data import fetch_qqq_chain_df
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 MULTIPLIER = 100.0  # 100 acoes por contrato (equity options standard)
 
+ES_MODE = "--es" in sys.argv
+ETF, FUT, LABEL = ("SPY", "ES=F", "ES") if ES_MODE else ("QQQ", "NQ=F", "NQ")
+
 
 def fetch_nq_price():
     """Busca o ultimo preco do futuro NQ=F via Yahoo (sem crumb, endpoint de chart
     — nao e o endpoint de opcoes que sofria rate-limit, este sempre funcionou bem)."""
     try:
         raw = sh(["curl", "-s", "-A", UA,
-                   "https://query1.finance.yahoo.com/v8/finance/chart/NQ=F?range=1d&interval=1m",
+                   f"https://query1.finance.yahoo.com/v8/finance/chart/{FUT}?range=1d&interval=1m",
                    "--max-time", "15"])
         d = json.loads(raw)
         r = d["chart"]["result"][0]
@@ -41,7 +46,7 @@ def sh(cmd):
 
 
 def build_rows(max_days=21):
-    df, spot = fetch_qqq_chain_df()
+    df, spot = fetch_qqq_chain_df(ETF)
     now = datetime.datetime.utcnow()
     today = now.date()
 
@@ -69,7 +74,8 @@ def build_rows(max_days=21):
 
 
 def main():
-    nq_price = float(sys.argv[1]) if len(sys.argv) > 1 else None
+    args = [a for a in sys.argv[1:] if a != "--es"]
+    nq_price = float(args[0]) if args else None
     rows, zero_dte_rows, qqq_spot = build_rows()
 
     auto_fetched = False
@@ -78,16 +84,16 @@ def main():
         auto_fetched = nq_price is not None
     ratio = (nq_price / qqq_spot) if nq_price else None
 
-    print(f"QQQ spot: {qqq_spot}")
+    print(f"{ETF} spot: {qqq_spot}")
     print(f"n contratos usados (expiracoes <=21 dias, IV/OI validos): {len(rows)}")
     if ratio:
-        tag = " (auto, NQ=F)" if auto_fetched else ""
-        print(f"Preco NQ: {nq_price}{tag}  ->  Racio NQ/QQQ: {ratio:.4f}")
+        tag = f" (auto, {FUT})" if auto_fetched else ""
+        print(f"Preco {LABEL}: {nq_price}{tag}  ->  Racio {LABEL}/{ETF}: {ratio:.4f}")
     else:
-        print("Sem preco NQ (nem argumento nem auto-fetch) - resultados so em termos QQQ.")
+        print(f"Sem preco {LABEL} (nem argumento nem auto-fetch) - resultados so em termos {ETF}.")
 
     def fmt_level(qqq_level):
-        return f"{qqq_level:,.1f} QQQ" + (f"  (~{qqq_level*ratio:,.0f} NQ)" if ratio else "")
+        return f"{qqq_level:,.1f} {ETF}" + (f"  (~{qqq_level*ratio:,.0f} {LABEL})" if ratio else "")
 
     gex_now = total_gex_at_spot(rows, qqq_spot, MULTIPLIER)
     print(f"\nGEX total ao preco atual: {gex_now:,.0f} (positivo=regime de pin/baixa vol; negativo=regime de maior vol)")
