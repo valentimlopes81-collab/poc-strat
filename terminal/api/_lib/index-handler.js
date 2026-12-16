@@ -6,6 +6,7 @@ import { fetchChain, fetchQuote, parseChain } from './cboe.js'
 import { optional, round, sendError, sendJson } from './http.js'
 import { fetchNasdaqChain, parseNasdaqChain } from './nasdaq.js'
 import { buildCore, buildVol } from './nq-analytics.js'
+import { buildPlays, dailyBars } from './plays.js'
 import { fetchChart } from './yahoo.js'
 
 const MIN_ROWS = 200
@@ -46,6 +47,26 @@ export function indexHandler(cfg, futuresSymbol) {
       if (view === 'vol') {
         const { chain, source } = await fetchEtfChain(cfg.etf)
         return sendJson(res, { ...buildVol(chain), source }, { sMaxAge: 180, swr: 900 })
+      }
+      if (view === 'plays') {
+        const [{ chain, source }, fut, futDaily, vixDaily, vix] = await Promise.all([
+          fetchEtfChain(cfg.etf),
+          fetchChart(futuresSymbol, '5d', '5m'),
+          fetchChart(futuresSymbol, '2y', '1d'),
+          fetchChart('^VIX', '2y', '1d'),
+          optional(fetchVix()),
+        ])
+        const core = buildCore(chain, { nqCandles: fut.candles, nqLast: fut.last, vix }, cfg)
+        const L = core.level
+        const plays = buildPlays({
+          asset: cfg.asset,
+          price: fut.last,
+          gex: { total_b: L.gex_total_b, call_wall: L.call_wall, put_wall: L.put_wall, zero_gamma: L.zero_gamma, gamma_wall_0dte: L.dte0_dominant },
+          intraday: fut.candles,
+          daily: dailyBars(futDaily.candles),
+          vixDaily: dailyBars(vixDaily.candles),
+        })
+        return sendJson(res, { ...plays, source, vix: L.vix }, { sMaxAge: 60, swr: 300 })
       }
       const [{ chain, source }, fut, vix] = await Promise.all([fetchEtfChain(cfg.etf), optional(fetchChart(futuresSymbol, '5d', '5m')), optional(fetchVix())])
       const core = buildCore(chain, { nqCandles: fut?.candles, nqLast: fut?.last, vix }, cfg)

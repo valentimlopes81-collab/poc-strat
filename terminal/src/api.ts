@@ -144,3 +144,63 @@ export interface MacroData {
     history: Array<{ time: number; lf_net: number; am_net: number }>
   } | null
 }
+
+export interface Play {
+  id: string
+  level: string
+  grade: 'A' | 'B'
+  type: string
+  side: 'long' | 'short'
+  trigger: string
+  entry: number
+  stop: number
+  tp1: number
+  tp2: number | null
+  tp2_name: string | null
+  stop_pts: number
+  contracts: number
+  micro: string
+  risk_usd: number
+  p_reaction: number
+  ev_r: number
+  edge_vs_placebo_pp: number
+  confluence: string[]
+  dist_pts: number
+  dist_atr: number | null
+  reachable: boolean
+  caveat: string | null
+}
+
+export interface PlaysResp {
+  asset: 'NQ' | 'ES'
+  session: string
+  pd_session: string | null
+  window: 'pre' | 'open' | 'closed'
+  as_of_utc: string
+  price: number
+  atr14: number | null
+  k: number | null
+  levels: Record<'pd_poc' | 'pd_vah' | 'pd_val' | 'on_poc' | 'vwap', number | null>
+  gex_levels: Record<string, number>
+  gex_total_b: number | null
+  bias: {
+    regime: string
+    expected_range_pct: number | null
+    expected_range_pts: number | null
+    median20_pct: number | null
+    call: string | null
+    p_big_move: number | null
+    sizing: string
+    approach: string
+    expected_high: number | null
+    expected_low: number | null
+    anchor: string
+    pd_close: number | null
+    gap_pts: number | null
+    on_range: [number, number] | null
+  }
+  plays: Play[]
+  risk_usd: number
+  source: string
+  vix: number | null
+}

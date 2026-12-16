@@ -8,6 +8,7 @@ const NOW = Date.parse('2026-12-16T17:00:00Z')
 describe('Nasdaq chain', () => {
   it('reads spot and time from the last-trade line (New York time)', () => {
     expect(parseLastTrade('LAST TRADE: $693.68 (AS OF DEC 16, 2026 12:53 PM ET)')).toEqual({ spot: 693.68, timeMs: Date.parse('2026-12-16T17:53:00Z') })
+    expect(parseLastTrade('LAST TRADE: $638.85 (AS OF DEC 16, 2026)')).toEqual({ spot: 638.85, timeMs: Date.parse('2026-12-16T21:00:00Z') })
     expect(parseLastTrade('')).toEqual({ spot: null, timeMs: null })
   })
 

@@ -17,6 +17,8 @@ const TARGETS = [
   ['nq', '/api/nq?view=vol', 'nq_vol.json'],
   ['es', '/api/es', 'es.json'],
   ['es', '/api/es?view=vol', 'es_vol.json'],
+  ['nq', '/api/nq?view=plays', 'plays_nq.json'],
+  ['es', '/api/es?view=plays', 'plays_es.json'],
   ['candles', '/api/candles?symbol=nq&tf=5m', 'candles_nq_5m.json'],
   ['candles', '/api/candles?symbol=es&tf=5m', 'candles_es_5m.json'],
   ['cross', '/api/cross', 'cross.json'],

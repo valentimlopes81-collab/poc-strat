@@ -51,3 +51,9 @@ export function expiryCloseUtcMs(dateStr) {
 export function daysBetween(fromDateStr, toDateStr) {
   return Math.round((Date.parse(`${toDateStr}T00:00:00Z`) - Date.parse(`${fromDateStr}T00:00:00Z`)) / DAY_MS)
 }
+
+// New York calendar date and minutes since midnight for an instant.
+export function nyClock(ms) {
+  const p = nyParts(ms)
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: +p.hour * 60 + +p.minute, weekday: new Date(Date.UTC(+p.year, +p.month - 1, +p.day)).getUTCDay() }
+}

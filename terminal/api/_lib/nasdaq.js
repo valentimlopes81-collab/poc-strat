@@ -45,12 +45,18 @@ function groupDate(label) {
 
 // "LAST TRADE: $693.68 (AS OF DEC 16, 2026 12:53 PM ET)" -> { spot, timeMs }
 export function parseLastTrade(text) {
-  const m = /\$([\d,.]+)\s*\(AS OF ([A-Z]{3}) (\d{1,2}), (\d{4}) (\d{1,2}):(\d{2}) (AM|PM)/i.exec(text ?? '')
+  // depois do fecho a Nasdaq omite a hora ("AS OF DEC 16, 2026"): assume o fecho das 16:00 ET
+  const m = /\$([\d,.]+)\s*\(AS OF ([A-Z]{3}) (\d{1,2}), (\d{4})(?: (\d{1,2}):(\d{2}) (AM|PM))?/i.exec(text ?? '')
   if (!m) return { spot: null, timeMs: null }
   const mo = MONTHS.findIndex((x) => x.startsWith(m[2].toLowerCase()))
-  let h = Number(m[5]) % 12
-  if (m[7].toUpperCase() === 'PM') h += 12
-  return { spot: num(m[1]), timeMs: mo < 0 ? null : nyWallToUtcMs(Number(m[4]), mo + 1, Number(m[3]), h, Number(m[6])) }
+  let h = 16
+  let mi = 0
+  if (m[5]) {
+    h = Number(m[5]) % 12
+    if (m[7].toUpperCase() === 'PM') h += 12
+    mi = Number(m[6])
+  }
+  return { spot: num(m[1]), timeMs: mo < 0 ? null : nyWallToUtcMs(Number(m[4]), mo + 1, Number(m[3]), h, mi) }
 }
 
 export function impliedVol(target, S, K, T, cp) {

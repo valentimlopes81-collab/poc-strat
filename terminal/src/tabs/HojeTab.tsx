@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { IChartApi } from 'lightweight-charts'
-import type { CandlesResp, NqCore, StrikeValue, Timeframe } from '../api'
+import type { CandlesResp, NqCore, PlaysResp, StrikeValue, Timeframe } from '../api'
 import { AlertsFeed } from '../components/AlertsFeed'
 import { ExpectedMove } from '../components/ExpectedMove'
 import { BreakdownByStrike } from '../components/BreakdownByStrike'
@@ -8,6 +8,7 @@ import { GexDepthChart } from '../components/GexDepthChart'
 import { GexProfile } from '../components/GexProfile'
 import { Badge, Panel, PanelGrid, Segmented, StatRow } from '../components/Panel'
 import { PlanoDoDia } from '../components/PlanoDoDia'
+import { PlaysDoDia } from '../components/PlaysDoDia'
 import { PriceChart, type EconMarker, type PriceLevel, type TradeMarker } from '../components/PriceChart'
 import { VixChart } from '../components/VixChart'
 import { VolumeByStrike } from '../components/VolumeByStrike'
@@ -332,6 +333,8 @@ export function HojeTab({
   const e = es.data
   const cols = n && e ? 2 : 1
   const vix = useLive<CandlesResp>('/api/candles?symbol=vix&tf=1d', { intervalMs: 15 * 60_000 })
+  const nqPlays = useLive<PlaysResp>('/api/nq?view=plays', { fallback: '/data/snap/plays_nq.json', intervalMs: 60_000 })
+  const esPlays = useLive<PlaysResp>('/api/es?view=plays', { fallback: '/data/snap/plays_es.json', intervalMs: 60_000 })
   const vixSeries = useMemo(() => (vix.data?.candles ?? []).map((c) => ({ time: c.time, value: c.close })), [vix.data])
   const planRows = useMemo(() => {
     const rows: LevelRow[] = []
@@ -342,6 +345,11 @@ export function HojeTab({
 
   return (
     <>
+      <PanelGrid>
+        <Panel title="Plays do Dia" src="setups numéricos do paper · entrada / stop / alvos / tamanho · atualiza a cada minuto · nunca sinal isolado">
+          <PlaysDoDia nq={nqPlays} es={esPlays} />
+        </Panel>
+      </PanelGrid>
       {planRows.length > 0 && (
         <PanelGrid>
           <Panel title="Plano do Dia" src="níveis ao vivo · bias e cenários são julgamento manual, nunca sinal de entrada">
