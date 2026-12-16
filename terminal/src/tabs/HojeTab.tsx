@@ -1,19 +1,17 @@
 import { useMemo, useState } from 'react'
 import type { IChartApi } from 'lightweight-charts'
-import type { BtcCore, CandlesResp, NqCore, StrikeValue, Timeframe } from '../api'
+import type { CandlesResp, NqCore, StrikeValue, Timeframe } from '../api'
 import { AlertsFeed } from '../components/AlertsFeed'
 import { ExpectedMove } from '../components/ExpectedMove'
+import { BreakdownByStrike } from '../components/BreakdownByStrike'
 import { GexDepthChart } from '../components/GexDepthChart'
 import { GexProfile } from '../components/GexProfile'
-import { OrderBookDepth } from '../components/OrderBookDepth'
 import { Badge, Panel, PanelGrid, Segmented, StatRow } from '../components/Panel'
 import { PlanoDoDia } from '../components/PlanoDoDia'
-import { TradeFlow } from '../components/TradeFlow'
 import { PriceChart, type EconMarker, type PriceLevel, type TradeMarker } from '../components/PriceChart'
 import { VixChart } from '../components/VixChart'
 import { VolumeByStrike } from '../components/VolumeByStrike'
 import { VolumeChart, type VolumeBar } from '../components/VolumeChart'
-import { useKraken } from '../lib/kraken'
 import { fmtInt, qqqStrikeLabel, signed, withNarrative } from '../lib/levels'
 import { fmtCompact } from '../lib/useJson'
 import { useLive, type LiveState } from '../lib/useLive'
@@ -28,7 +26,6 @@ const TF_OPTIONS: Array<{ value: Timeframe; label: string }> = [
 ]
 const isTf = oneOf<Timeframe>('5m', '15m', '1h', '1d')
 const DEFAULT_BARS: Record<Timeframe, number> = { '5m': 190, '15m': 200, '1h': 240, '1d': 130 }
-const TF_SECONDS: Record<Timeframe, number> = { '5m': 300, '15m': 900, '1h': 3600, '1d': 86400 }
 
 type Metric = 'gex' | 'dex' | 'vanna' | 'charm'
 const isMetric = oneOf<Metric>('gex', 'dex', 'vanna', 'charm')
@@ -91,11 +88,11 @@ function buildTradeMarkers(trades: TradeRow[] | null, daily: CandlesResp['candle
 const volumeBars = (candles: CandlesResp['candles']): VolumeBar[] =>
   candles.map((c) => ({ time: c.time, value: c.volume ?? 0, color: c.close >= c.open ? '#00d96488' : '#ff3b3088' }))
 
-function strikesFor(core: NqCore | BtcCore, metric: Metric): StrikeValue[] {
+function strikesFor(core: NqCore, metric: Metric): StrikeValue[] {
   return { gex: core.gex_strikes, dex: core.dex_strikes, vanna: core.vanna_strikes, charm: core.charm_strikes }[metric]
 }
 
-function FlowStats({ core }: { core: NqCore | BtcCore }) {
+function FlowStats({ core }: { core: NqCore }) {
   const v = core.flows.vanna_per_volpt_b
   const c = core.flows.charm_per_day_b
   const side = (x: number) => (x >= 0 ? 'compra' : 'venda')
@@ -115,9 +112,192 @@ function ChartLoading({ state, height = 280 }: { state: LiveState<unknown>; heig
   )
 }
 
+interface IndexDef {
+  key: 'nq' | 'es'
+  label: 'NQ' | 'ES'
+  futures: string
+  etf: string
+  flow: string
+  fallback5m: string
+  defaultTf: Timeframe
+}
+
+const NQ_DEF: IndexDef = { key: 'nq', label: 'NQ', futures: 'NQ=F', etf: 'QQQ', flow: 'qqqflow', fallback5m: '/data/snap/candles_nq_5m.json', defaultTf: '5m' }
+const ES_DEF: IndexDef = { key: 'es', label: 'ES', futures: 'ES=F', etf: 'SPY', flow: 'spyflow', fallback5m: '/data/snap/candles_es_5m.json', defaultTf: '5m' }
+
+function IndexChartPanel({ def, core, econ, trades }: { def: IndexDef; core: NqCore | null; econ: EconEvent[] | null; trades?: TradeRow[] | null }) {
+  const [tf, setTf] = usePersistentState<Timeframe>(`${def.key}-tf`, def.defaultTf, isTf)
+  const [chart, setChart] = useState<IChartApi | null>(null)
+  const candles = useLive<CandlesResp>(`/api/candles?symbol=${def.key}&tf=${tf}`, { fallback: tf === '5m' ? def.fallback5m : undefined })
+  const flow = useLive<CandlesResp>(tf === '5m' ? `/api/candles?symbol=${def.flow}` : null)
+  const ratio = core?.meta.ratio ?? null
+  const bars = candles.data?.candles
+
+  const econMarkers = useMemo(() => buildEconMarkers(econ), [econ])
+  const tradeMarkers = useMemo(() => (trades && tf === '1d' && bars ? buildTradeMarkers(trades, bars) : undefined), [tf, bars, trades])
+  const volume = useMemo(() => (bars ? volumeBars(bars) : []), [bars])
+  const flowBars = useMemo<VolumeBar[]>(() => {
+    if (!bars || !flow.data) return []
+    const byTime = new Map(flow.data.candles.map((c) => [c.time, (c.calls_volume ?? 0) - (c.puts_volume ?? 0)]))
+    return bars.map((c) => {
+      const delta = byTime.get(c.time)
+      return delta == null ? { time: c.time, value: null } : { time: c.time, value: delta, color: delta >= 0 ? '#00d964' : '#ff3b30' }
+    })
+  }, [bars, flow.data])
+
+  const levels = useMemo<PriceLevel[]>(() => {
+    if (!core) return []
+    const l = core.level
+    const out: PriceLevel[] = []
+    if (l.call_wall != null) out.push({ value: l.call_wall, color: '#00d964', title: 'Call Wall' })
+    if (l.zero_gamma != null) out.push({ value: l.zero_gamma, color: '#ff9f1c', title: 'Zero-γ', style: 'dashed' })
+    if (l.put_wall != null) out.push({ value: l.put_wall, color: '#ff3b30', title: 'Put Wall' })
+    const wall0 = core.zero_dte?.gamma_wall
+    if (wall0 != null && wall0 !== l.call_wall && wall0 !== l.put_wall) out.push({ value: wall0, color: '#4fc3f7', title: '0DTE', style: 'dotted' })
+    const em = core.expected_moves[0]
+    if (ratio && em?.upper != null && em.lower != null && tf !== '1d') {
+      out.push({ value: Math.round(em.upper * ratio), color: '#7a7a7a', title: 'EM+', style: 'dotted' })
+      out.push({ value: Math.round(em.lower * ratio), color: '#7a7a7a', title: 'EM−', style: 'dotted' })
+    }
+    return out
+  }, [core, ratio, tf])
+
+  return (
+    <Panel
+      title={`${def.label} · Preço + Confluências`}
+      src={`${def.futures} futuros · ${tf === '1d' ? 'diário' : 'hora local'}${tf === '5m' || tf === '15m' ? ' · killzones' : ''}`}
+      right={<Segmented options={TF_OPTIONS} value={tf} onChange={setTf} />}
+    >
+      {bars?.length ? (
+        <>
+          <PriceChart
+            candles={bars}
+            levels={levels}
+            viewKey={`${def.key}-${tf}`}
+            defaultBars={DEFAULT_BARS[tf]}
+            tradeMarkers={tradeMarkers}
+            killzones={tf === '5m' || tf === '15m'}
+            econEvents={tf === '1d' ? undefined : econMarkers}
+            onChartApi={setChart}
+          />
+          <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume</div>
+          <VolumeChart data={volume} syncWith={chart} />
+          {tf === '5m' && flowBars.length > 0 && (
+            <>
+              <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume de opções {def.etf} · calls − puts (sessão de hoje)</div>
+              <VolumeChart data={flowBars} syncWith={chart} />
+            </>
+          )}
+        </>
+      ) : (
+        <ChartLoading state={candles} />
+      )}
+    </Panel>
+  )
+}
+
+function GexPanel({ def, core }: { def: IndexDef; core: NqCore }) {
+  const l = core.level
+  const ratio = core.meta.ratio
+  const fmtEtf = qqqStrikeLabel(ratio)
+  return (
+    <Panel title={`${def.label} · Gamma Exposure`} src={`opções ${def.etf} ≤21d`} right={<Badge tone={l.gex_total_b >= 0 ? 'ok' : 'bad'}>{l.gex_total_b >= 0 ? 'GEX+' : 'GEX−'}</Badge>}>
+      <StatRow label="Preço" value={`${def.label} ${fmtInt(l.price)} · ${def.etf} ${l.price_qqq?.toFixed(2)}`} />
+      <StatRow label="GEX total" value={`${signed(l.gex_total_b)}B`} valueClass={l.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
+      {core.zero_dte && <StatRow label="GEX só 0DTE" value={`${signed(core.zero_dte.gex_total_b)}B`} valueClass={core.zero_dte.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />}
+      <StatRow label="Call Wall" value={l.call_wall_ref ?? '—'} />
+      <StatRow label="Put Wall" value={l.put_wall_ref ?? '—'} />
+      <StatRow label="Zero-gamma" value={l.zero_gamma_ref ?? '—'} />
+      <StatRow label={`Max pain (${core.max_pain_expiry?.slice(5) ?? '—'})`} value={core.max_pain_qqq != null ? fmtEtf(core.max_pain_qqq) : '—'} />
+      <StatRow label="Put/Call · OI próx. exp. / volume hoje" value={`${core.pcr_oi?.toFixed(2) ?? '—'} / ${core.pcr_volume?.toFixed(2) ?? '—'}`} />
+      <StatRow label={`VIX · IV30 ${def.etf}`} value={`${l.vix?.toFixed(2) ?? '—'}${l.vix_reading ? ` (${l.vix_reading})` : ''} · ${core.meta.iv30?.toFixed(1) ?? '—'}%`} />
+      <div className="mt-3 text-[10px] uppercase tracking-wide text-term-muted">Perfil de GEX · como muda o regime se o preço mexer</div>
+      <GexProfile
+        points={core.profile}
+        spot={l.price_qqq ?? 0}
+        fmtPrice={(p) => (ratio ? fmtInt(p * ratio) : p.toFixed(0))}
+        markers={[
+          ...(l.zero_gamma_qqq != null ? [{ value: l.zero_gamma_qqq, label: 'Zero-γ', color: '#ff9f1c' }] : []),
+          ...(l.put_wall_qqq != null ? [{ value: l.put_wall_qqq, label: 'Put Wall', color: '#ff3b30' }] : []),
+          ...(l.call_wall_qqq != null ? [{ value: l.call_wall_qqq, label: 'Call Wall', color: '#00d964' }] : []),
+        ]}
+      />
+    </Panel>
+  )
+}
+
+function ExposurePanel({ def, core }: { def: IndexDef; core: NqCore }) {
+  const [metric, setMetric] = usePersistentState<Metric>(`${def.key}-metric`, 'gex', isMetric)
+  return (
+    <Panel title={`${def.label} · Exposição por strike`} src={`${def.etf} · pontos ${def.label}`} right={<Segmented options={METRICS} value={metric} onChange={setMetric} />}>
+      {(metric === 'vanna' || metric === 'charm') && <FlowStats core={core} />}
+      {metric === 'dex' && core.level.dex_total_b != null && (
+        <StatRow label="DEX total" value={`${signed(core.level.dex_total_b)}B`} valueClass={core.level.dex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
+      )}
+      <GexDepthChart
+        rows={strikesFor(core, metric)}
+        priceVal={core.level.price_qqq ?? null}
+        fmtStrike={qqqStrikeLabel(core.meta.ratio)}
+        label={METRIC_INFO[metric].label}
+        positiveHint={METRIC_INFO[metric].pos}
+        negativeHint={METRIC_INFO[metric].neg}
+      />
+      <p className="mt-1 text-[10px] text-term-muted">{METRIC_INFO[metric].help}</p>
+    </Panel>
+  )
+}
+
+const expiryLabel = (e: string) => `expira ${e.slice(8)}/${e.slice(5, 7)}`
+
+function BreakdownPanel({ def, core }: { def: IndexDef; core: NqCore }) {
+  const z = core.zero_dte
+  return (
+    <Panel title={`${def.label} · 0DTE por strike`} src={z ? `${def.etf} · ${expiryLabel(z.expiry)} · ±3% do preço` : undefined}>
+      {z ? (
+        <BreakdownByStrike zeroDte={z} spot={core.level.price_qqq ?? 0} fmtStrike={qqqStrikeLabel(core.meta.ratio)} />
+      ) : (
+        <div className="text-[11px] text-term-muted py-3">Sem expiração nas próximas 24h (mercado fechado).</div>
+      )}
+    </Panel>
+  )
+}
+
+function ZeroDteRow({ def, core }: { def: IndexDef; core: NqCore }) {
+  const ratio = core.meta.ratio
+  const fmtEtf = qqqStrikeLabel(ratio)
+  const z = core.zero_dte
+  return (
+    <PanelGrid cols={3}>
+      <Panel title={`${def.label} · 0DTE`} src={z ? expiryLabel(z.expiry) : undefined}>
+        {z ? (
+          <>
+            <StatRow label="Gamma Wall 0DTE" value={z.gamma_wall_qqq != null ? fmtEtf(z.gamma_wall_qqq) : '—'} />
+            <StatRow label="Call Resistance" value={z.call_resistance_qqq != null ? fmtEtf(z.call_resistance_qqq) : '—'} />
+            <StatRow label="Put Support" value={z.put_support_qqq != null ? fmtEtf(z.put_support_qqq) : '—'} />
+            <StatRow label="Volume calls / puts" value={`${fmtCompact(z.volume_calls)} / ${fmtCompact(z.volume_puts)}`} />
+            <div className="mt-2">
+              <GexDepthChart rows={z.strikes} priceVal={core.level.price_qqq ?? null} fmtStrike={fmtEtf} label="GEX 0DTE" />
+            </div>
+          </>
+        ) : (
+          <div className="text-[11px] text-term-muted py-3">Sem expiração nas próximas 24h (mercado fechado).</div>
+        )}
+      </Panel>
+      <Panel title={`${def.label} · Expected Move`} src="1 desvio-padrão implícito nas opções">
+        <ExpectedMove moves={core.expected_moves} spot={core.level.price_qqq ?? 0} toDisplay={(v) => (ratio ? v * ratio : v)} fmtMove={(v) => `${v} ${ratio ? 'pts' : def.etf}`} />
+      </Panel>
+      <Panel title={`${def.label} · Volume de opções por strike`} src={`${def.etf} · todas as expirações`}>
+        <VolumeByStrike rows={core.volume_strikes} spot={core.level.price_qqq ?? 0} fmtStrike={fmtEtf} />
+        <StatRow label="Prémio negociado hoje · calls / puts" value={`$${fmtCompact(core.premium_traded.calls)} / $${fmtCompact(core.premium_traded.puts)}`} />
+        <p className="mt-1 text-[10px] text-term-muted">Volume não distingue compra de venda: mostra onde está a atividade, não a direção.</p>
+      </Panel>
+    </PanelGrid>
+  )
+}
+
 export function HojeTab({
   nq,
-  btc,
+  es,
   narrative,
   alerts,
   notify,
@@ -126,7 +306,7 @@ export function HojeTab({
   trades,
 }: {
   nq: LiveState<NqCore>
-  btc: LiveState<BtcCore>
+  es: LiveState<NqCore>
   narrative: LevelRow[] | null
   alerts: AlertRow[]
   notify: boolean
@@ -134,77 +314,16 @@ export function HojeTab({
   econ: EconEvent[] | null
   trades: TradeRow[] | null
 }) {
-  const [nqTf, setNqTf] = usePersistentState<Timeframe>('nq-tf', '5m', isTf)
-  const [btcTf, setBtcTf] = usePersistentState<Timeframe>('btc-tf', '1h', isTf)
-  const [nqMetric, setNqMetric] = usePersistentState<Metric>('nq-metric', 'gex', isMetric)
-  const [btcMetric, setBtcMetric] = usePersistentState<Metric>('btc-metric', 'gex', isMetric)
-  const [nqChart, setNqChart] = useState<IChartApi | null>(null)
-  const [btcChart, setBtcChart] = useState<IChartApi | null>(null)
-
-  const nqCandles = useLive<CandlesResp>(`/api/candles?symbol=nq&tf=${nqTf}`, { fallback: nqTf === '5m' ? '/data/snap/candles_nq_5m.json' : undefined })
-  const btcCandles = useLive<CandlesResp>(`/api/candles?symbol=btc&tf=${btcTf}`, { fallback: btcTf === '1h' ? '/data/snap/candles_btc_1h.json' : undefined })
-  const flow = useLive<CandlesResp>(nqTf === '5m' ? '/api/candles?symbol=qqqflow' : null)
-  const vix = useLive<CandlesResp>('/api/candles?symbol=vix&tf=1d', { intervalMs: 15 * 60_000 })
-
-  const kraken = useKraken()
-  const btcLive = useMemo(() => (kraken.ticker ? { price: kraken.ticker.last, barSeconds: TF_SECONDS[btcTf] } : undefined), [kraken.ticker, btcTf])
-
   const n = nq.data
-  const b = btc.data
-  const ratio = n?.meta.ratio ?? null
+  const e = es.data
+  const vix = useLive<CandlesResp>('/api/candles?symbol=vix&tf=1d', { intervalMs: 15 * 60_000 })
+  const vixSeries = useMemo(() => (vix.data?.candles ?? []).map((c) => ({ time: c.time, value: c.close })), [vix.data])
   const planRows = useMemo(() => {
     const rows: LevelRow[] = []
     if (n) rows.push(withNarrative(n.level, narrative))
-    if (b) rows.push(withNarrative(b.level, narrative))
+    if (e) rows.push(withNarrative(e.level, narrative))
     return rows
-  }, [n, b, narrative])
-
-  const econMarkers = useMemo(() => buildEconMarkers(econ), [econ])
-  const nqBars = nqCandles.data?.candles
-  const btcBars = btcCandles.data?.candles
-  const tradeMarkers = useMemo(() => (nqTf === '1d' && nqBars ? buildTradeMarkers(trades, nqBars) : undefined), [nqTf, nqBars, trades])
-  const vixSeries = useMemo(() => (vix.data?.candles ?? []).map((c) => ({ time: c.time, value: c.close })), [vix.data])
-  const nqVolume = useMemo(() => (nqBars ? volumeBars(nqBars) : []), [nqBars])
-  const btcVolume = useMemo(() => (btcBars ? volumeBars(btcBars) : []), [btcBars])
-  const flowBars = useMemo<VolumeBar[]>(() => {
-    if (!nqBars || !flow.data) return []
-    const byTime = new Map(flow.data.candles.map((c) => [c.time, (c.calls_volume ?? 0) - (c.puts_volume ?? 0)]))
-    return nqBars.map((c) => {
-      const delta = byTime.get(c.time)
-      return delta == null ? { time: c.time, value: null } : { time: c.time, value: delta, color: delta >= 0 ? '#00d964' : '#ff3b30' }
-    })
-  }, [nqBars, flow.data])
-
-  const nqLevels = useMemo<PriceLevel[]>(() => {
-    if (!n) return []
-    const l = n.level
-    const out: PriceLevel[] = []
-    if (l.call_wall != null) out.push({ value: l.call_wall, color: '#00d964', title: 'Call Wall' })
-    if (l.zero_gamma != null) out.push({ value: l.zero_gamma, color: '#ff9f1c', title: 'Zero-γ', style: 'dashed' })
-    if (l.put_wall != null) out.push({ value: l.put_wall, color: '#ff3b30', title: 'Put Wall' })
-    const wall0 = n.zero_dte?.gamma_wall
-    if (wall0 != null && wall0 !== l.call_wall && wall0 !== l.put_wall) out.push({ value: wall0, color: '#4fc3f7', title: '0DTE', style: 'dotted' })
-    const em = n.expected_moves[0]
-    if (ratio && em?.upper != null && em.lower != null && nqTf !== '1d') {
-      out.push({ value: Math.round(em.upper * ratio), color: '#7a7a7a', title: 'EM+', style: 'dotted' })
-      out.push({ value: Math.round(em.lower * ratio), color: '#7a7a7a', title: 'EM−', style: 'dotted' })
-    }
-    return out
-  }, [n, ratio, nqTf])
-
-  const btcLevels = useMemo<PriceLevel[]>(() => {
-    if (!b) return []
-    const l = b.level
-    const out: PriceLevel[] = []
-    if (l.call_wall != null) out.push({ value: l.call_wall, color: '#00d964', title: 'Call Wall' })
-    if (l.zero_gamma != null) out.push({ value: l.zero_gamma, color: '#ff9f1c', title: 'Zero-γ', style: 'dashed' })
-    if (l.put_wall != null) out.push({ value: l.put_wall, color: '#ff3b30', title: 'Put Wall' })
-    return out
-  }, [b])
-
-  const fmtQqq = qqqStrikeLabel(ratio)
-  const fmtBtc = (s: number | null) => (s == null ? '—' : `$${fmtInt(s)}`)
-  const toNq = (qqq: number) => (ratio ? qqq * ratio : qqq)
+  }, [n, e, narrative])
 
   return (
     <>
@@ -234,196 +353,35 @@ export function HojeTab({
       </PanelGrid>
 
       <PanelGrid cols={2}>
-        <Panel
-          title="NQ · Preço + Confluências"
-          src={`NQ=F futuros · ${nqTf === '1d' ? 'diário' : 'hora local'}${nqTf === '5m' || nqTf === '15m' ? ' · killzones' : ''}`}
-          right={<Segmented options={TF_OPTIONS} value={nqTf} onChange={setNqTf} />}
-        >
-          {nqBars?.length ? (
-            <>
-              <PriceChart
-                candles={nqBars}
-                levels={nqLevels}
-                viewKey={`nq-${nqTf}`}
-                defaultBars={DEFAULT_BARS[nqTf]}
-                tradeMarkers={tradeMarkers}
-                killzones={nqTf === '5m' || nqTf === '15m'}
-                econEvents={nqTf === '1d' ? undefined : econMarkers}
-                onChartApi={setNqChart}
-              />
-              <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume</div>
-              <VolumeChart data={nqVolume} syncWith={nqChart} />
-              {nqTf === '5m' && flowBars.length > 0 && (
-                <>
-                  <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume de opções QQQ · calls − puts (sessão de hoje)</div>
-                  <VolumeChart data={flowBars} syncWith={nqChart} />
-                </>
-              )}
-            </>
-          ) : (
-            <ChartLoading state={nqCandles} />
-          )}
-        </Panel>
-        <Panel title="BTC · Preço + Confluências" src={`Kraken · ${btcTf === '1d' ? 'diário' : 'hora local'}${kraken.status === 'live' ? ' · tick a tick' : ''}`} right={<Segmented options={TF_OPTIONS} value={btcTf} onChange={setBtcTf} />}>
-          {btcBars?.length ? (
-            <>
-              <PriceChart candles={btcBars} levels={btcLevels} viewKey={`btc-${btcTf}`} defaultBars={DEFAULT_BARS[btcTf]} precision={1} live={btcLive} onChartApi={setBtcChart} />
-              <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume</div>
-              <VolumeChart data={btcVolume} syncWith={btcChart} />
-            </>
-          ) : (
-            <ChartLoading state={btcCandles} />
-          )}
-        </Panel>
+        <IndexChartPanel def={NQ_DEF} core={n} econ={econ} trades={trades} />
+        <IndexChartPanel def={ES_DEF} core={e} econ={econ} />
       </PanelGrid>
 
       <PanelGrid cols={2}>
-        {n && (
-          <Panel title="NQ · Gamma Exposure" src="opções QQQ ≤21d" right={<Badge tone={n.level.gex_total_b >= 0 ? 'ok' : 'bad'}>{n.level.gex_total_b >= 0 ? 'GEX+' : 'GEX−'}</Badge>}>
-            <StatRow label="Preço" value={`NQ ${fmtInt(n.level.price)} · QQQ ${n.level.price_qqq?.toFixed(2)}`} />
-            <StatRow label="GEX total" value={`${signed(n.level.gex_total_b)}B`} valueClass={n.level.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
-            {n.zero_dte && <StatRow label="GEX só 0DTE" value={`${signed(n.zero_dte.gex_total_b)}B`} valueClass={n.zero_dte.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />}
-            <StatRow label="Call Wall" value={n.level.call_wall_ref ?? '—'} />
-            <StatRow label="Put Wall" value={n.level.put_wall_ref ?? '—'} />
-            <StatRow label="Zero-gamma" value={n.level.zero_gamma_ref ?? '—'} />
-            <StatRow label={`Max pain (${n.max_pain_expiry?.slice(5) ?? '—'})`} value={n.max_pain_qqq != null ? fmtQqq(n.max_pain_qqq) : '—'} />
-            <StatRow label="Put/Call · OI próx. exp. / volume hoje" value={`${n.pcr_oi?.toFixed(2) ?? '—'} / ${n.pcr_volume?.toFixed(2) ?? '—'}`} />
-            <StatRow
-              label="VIX · IV30 QQQ"
-              value={`${n.level.vix?.toFixed(2) ?? '—'}${n.level.vix_reading ? ` (${n.level.vix_reading})` : ''} · ${n.meta.iv30?.toFixed(1) ?? '—'}%`}
-            />
-            <div className="mt-3 text-[10px] uppercase tracking-wide text-term-muted">Perfil de GEX · como muda o regime se o preço mexer</div>
-            <GexProfile
-              points={n.profile}
-              spot={n.level.price_qqq ?? 0}
-              fmtPrice={(p) => (ratio ? fmtInt(p * ratio) : p.toFixed(0))}
-              markers={[
-                ...(n.level.zero_gamma_qqq != null ? [{ value: n.level.zero_gamma_qqq, label: 'Zero-γ', color: '#ff9f1c' }] : []),
-                ...(n.level.put_wall_qqq != null ? [{ value: n.level.put_wall_qqq, label: 'Put Wall', color: '#ff3b30' }] : []),
-                ...(n.level.call_wall_qqq != null ? [{ value: n.level.call_wall_qqq, label: 'Call Wall', color: '#00d964' }] : []),
-              ]}
-            />
-          </Panel>
-        )}
-        {b && (
-          <Panel title="BTC · Gamma Exposure" src="opções Deribit ≤60d" right={<Badge tone={b.level.gex_total_b >= 0 ? 'ok' : 'bad'}>{b.level.gex_total_b >= 0 ? 'GEX+' : 'GEX−'}</Badge>}>
-            <StatRow label="Preço" value={fmtBtc(b.level.price)} />
-            <StatRow label="GEX total" value={`${signed(b.level.gex_total_b, 3)}B`} valueClass={b.level.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
-            <StatRow label="Call Wall" value={fmtBtc(b.level.call_wall)} />
-            <StatRow label="Put Wall" value={fmtBtc(b.level.put_wall)} />
-            <StatRow label="Zero-gamma" value={fmtBtc(b.level.zero_gamma)} />
-            <StatRow label={`Max pain (${b.max_pain_expiry?.slice(5) ?? '—'})`} value={b.max_pain != null ? fmtBtc(b.max_pain) : '—'} />
-            <StatRow label="Put/Call OI · próx. expiração" value={b.pcr_oi?.toFixed(2) ?? '—'} />
-            <StatRow label="DVOL · vol implícita 30d" value={b.meta.dvol != null ? `${b.meta.dvol.toFixed(1)}%` : '—'} />
-            <StatRow
-              label="Funding perp 8h · OI perp"
-              value={`${b.meta.funding_8h_pct != null ? `${signed(b.meta.funding_8h_pct, 4)}%` : '—'} · ${b.meta.perp_oi_usd != null ? `$${fmtCompact(b.meta.perp_oi_usd)}` : '—'}`}
-              valueClass={(b.meta.funding_8h_pct ?? 0) >= 0 ? 'text-term-text' : 'text-term-red'}
-            />
-            <div className="mt-3 text-[10px] uppercase tracking-wide text-term-muted">Perfil de GEX · como muda o regime se o preço mexer</div>
-            <GexProfile
-              points={b.profile}
-              spot={b.level.price}
-              fmtPrice={(p) => `${(p / 1000).toFixed(1)}k`}
-              markers={[
-                ...(b.level.zero_gamma != null ? [{ value: b.level.zero_gamma, label: 'Zero-γ', color: '#ff9f1c' }] : []),
-                ...(b.level.put_wall != null ? [{ value: b.level.put_wall, label: 'Put Wall', color: '#ff3b30' }] : []),
-                ...(b.level.call_wall != null ? [{ value: b.level.call_wall, label: 'Call Wall', color: '#00d964' }] : []),
-              ]}
-            />
-          </Panel>
-        )}
+        {n && <GexPanel def={NQ_DEF} core={n} />}
+        {e && <GexPanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
       <PanelGrid cols={2}>
-        {n && (
-          <Panel title="NQ · Exposição por strike" src="QQQ · pontos NQ" right={<Segmented options={METRICS} value={nqMetric} onChange={setNqMetric} />}>
-            {(nqMetric === 'vanna' || nqMetric === 'charm') && <FlowStats core={n} />}
-            {nqMetric === 'dex' && n.level.dex_total_b != null && (
-              <StatRow label="DEX total" value={`${signed(n.level.dex_total_b)}B`} valueClass={n.level.dex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
-            )}
-            <GexDepthChart
-              rows={strikesFor(n, nqMetric)}
-              priceVal={n.level.price_qqq ?? null}
-              fmtStrike={fmtQqq}
-              label={METRIC_INFO[nqMetric].label}
-              positiveHint={METRIC_INFO[nqMetric].pos}
-              negativeHint={METRIC_INFO[nqMetric].neg}
-            />
-            <p className="mt-1 text-[10px] text-term-muted">{METRIC_INFO[nqMetric].help}</p>
-          </Panel>
-        )}
-        {b && (
-          <Panel title="BTC · Exposição por strike" src="Deribit" right={<Segmented options={METRICS} value={btcMetric} onChange={setBtcMetric} />}>
-            {(btcMetric === 'vanna' || btcMetric === 'charm') && <FlowStats core={b} />}
-            {btcMetric === 'dex' && b.level.dex_total_b != null && (
-              <StatRow label="DEX total" value={`${signed(b.level.dex_total_b)}B`} valueClass={b.level.dex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
-            )}
-            <GexDepthChart
-              rows={strikesFor(b, btcMetric)}
-              priceVal={b.level.price}
-              fmtStrike={fmtBtc}
-              label={METRIC_INFO[btcMetric].label}
-              positiveHint={METRIC_INFO[btcMetric].pos}
-              negativeHint={METRIC_INFO[btcMetric].neg}
-            />
-            <p className="mt-1 text-[10px] text-term-muted">{METRIC_INFO[btcMetric].help}</p>
-          </Panel>
-        )}
+        {n && <BreakdownPanel def={NQ_DEF} core={n} />}
+        {e && <BreakdownPanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
-      {n && (
-        <PanelGrid cols={3}>
-          <Panel title="NQ · 0DTE" src={n.zero_dte ? `expira ${n.zero_dte.expiry.slice(8)}/${n.zero_dte.expiry.slice(5, 7)}` : undefined}>
-            {n.zero_dte ? (
-              <>
-                <StatRow label="Gamma Wall 0DTE" value={n.zero_dte.gamma_wall_qqq != null ? fmtQqq(n.zero_dte.gamma_wall_qqq) : '—'} />
-                <StatRow label="Call Resistance" value={n.zero_dte.call_resistance_qqq != null ? fmtQqq(n.zero_dte.call_resistance_qqq) : '—'} />
-                <StatRow label="Put Support" value={n.zero_dte.put_support_qqq != null ? fmtQqq(n.zero_dte.put_support_qqq) : '—'} />
-                <StatRow label="Volume calls / puts" value={`${fmtCompact(n.zero_dte.volume_calls)} / ${fmtCompact(n.zero_dte.volume_puts)}`} />
-                <div className="mt-2">
-                  <GexDepthChart rows={n.zero_dte.strikes} priceVal={n.level.price_qqq ?? null} fmtStrike={fmtQqq} label="GEX 0DTE" />
-                </div>
-              </>
-            ) : (
-              <div className="text-[11px] text-term-muted py-3">Sem expiração nas próximas 24h (mercado fechado).</div>
-            )}
-          </Panel>
-          <Panel title="NQ · Expected Move" src="1 desvio-padrão implícito nas opções">
-            <ExpectedMove moves={n.expected_moves} spot={n.level.price_qqq ?? 0} toDisplay={toNq} fmtMove={(v) => `${v} ${ratio ? 'pts' : 'QQQ'}`} />
-          </Panel>
-          <Panel title="NQ · Volume de opções por strike" src="QQQ · todas as expirações">
-            <VolumeByStrike rows={n.volume_strikes} spot={n.level.price_qqq ?? 0} fmtStrike={fmtQqq} />
-            <StatRow label="Prémio negociado hoje · calls / puts" value={`$${fmtCompact(n.premium_traded.calls)} / $${fmtCompact(n.premium_traded.puts)}`} />
-            <p className="mt-1 text-[10px] text-term-muted">Volume não distingue compra de venda: mostra onde está a atividade, não a direção.</p>
-          </Panel>
-        </PanelGrid>
-      )}
-
       <PanelGrid cols={2}>
-        <Panel title="BTC · Livro de ordens" src={`Kraken spot · ${kraken.status === 'live' ? 'ao vivo' : kraken.status === 'down' ? 'sem ligação' : 'a ligar'}`}>
-          <OrderBookDepth bids={kraken.bids} asks={kraken.asks} />
-        </Panel>
-        <Panel title="BTC · Fluxo de trades (CVD)" src="Kraken spot · compras − vendas a mercado, acumulado">
-          <TradeFlow trades={kraken.trades} />
-        </Panel>
+        {n && <ExposurePanel def={NQ_DEF} core={n} />}
+        {e && <ExposurePanel def={ES_DEF} core={e} />}
       </PanelGrid>
-      <p className="text-[10px] text-term-muted mb-2">
-        Livro e fluxo são só da Kraken (spot), uma fatia do mercado de BTC — servem para ler pressão de curto prazo, não o mercado todo.
-      </p>
 
-      <PanelGrid cols={2}>
-        {vix.data && (
+      {n && <ZeroDteRow def={NQ_DEF} core={n} />}
+      {e && <ZeroDteRow def={ES_DEF} core={e} />}
+
+      {vix.data && (
+        <PanelGrid>
           <Panel title="VIX · Volatilidade" src="1 ano · referências em 20 e 30">
             <VixChart data={vixSeries} height={170} />
           </Panel>
-        )}
-        {b && b.expected_moves.length > 0 && (
-          <Panel title="BTC · Expected Move" src="1 desvio-padrão implícito nas opções Deribit">
-            <ExpectedMove moves={b.expected_moves} spot={b.level.price} toDisplay={(v) => v} fmtMove={(v) => `$${v}`} />
-          </Panel>
-        )}
-      </PanelGrid>
+        </PanelGrid>
+      )}
 
       <p className="text-[11px] text-term-muted mt-2">
         Níveis de contexto apenas — nunca um sinal de entrada. GEX, vanna e charm assumem a convenção pública de posicionamento dos dealers (long calls / short puts); é uma

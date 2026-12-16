@@ -1,8 +1,9 @@
 export interface LevelRow {
-  asset: 'NQ' | 'BTC'
+  asset: 'NQ' | 'ES'
   as_of_utc: string
   price: number
   price_ref: string
+  /** price in ETF units (QQQ for NQ, SPY for ES); the `_qqq` fields below are ETF strikes for either */
   price_qqq?: number
   gex_total_b: number
   gex_regime: string

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { CrossData, MacroData, VolView } from '../api'
 import { CotBar } from '../components/CotBar'
+import { DepthViewTable } from '../components/DepthViewTable'
 import { AssetPerformance, CorrMatrix, RollingCorrelation, VolModels } from '../components/CrossAsset'
 import { EconCalendar } from '../components/EconCalendar'
 import { FomcList } from '../components/FomcList'
@@ -14,7 +15,7 @@ import { LineChart, SERIES_COLORS } from '../components/LineChart'
 import { Panel, PanelGrid, StatRow } from '../components/Panel'
 import { ScorecardTable } from '../components/ScorecardTable'
 import type { HistoryRow, VolDay } from '../lib/history'
-import { fmtInt } from '../lib/levels'
+import { qqqStrikeLabel } from '../lib/levels'
 import { useJson } from '../lib/useJson'
 import { useLive } from '../lib/useLive'
 import type { CotRow, EconEvent, FomcRow, ScorecardRow } from '../types'
@@ -49,11 +50,15 @@ export default function QuantTab({
   cotHistory,
   econ,
   history,
+  nqRatio,
+  esRatio,
 }: {
   cot: CotRow[] | null
   cotHistory: CotHistory | null
   econ: EconEvent[] | null
   history: HistoryRow[]
+  nqRatio: number | null
+  esRatio: number | null
 }) {
   const volHistory = useJson<{ days: Record<string, VolDay> }>('/data/history/vol.json')
   const cotSeries = useMemo(
@@ -70,10 +75,12 @@ export default function QuantTab({
   const scorecard = useJson<ScorecardRow[]>('/data/scorecard.json')
   const cross = useLive<CrossData>('/api/cross', { fallback: '/data/snap/cross.json', intervalMs: 15 * 60_000 })
   const nqVol = useLive<VolView>('/api/nq?view=vol', { fallback: '/data/snap/nq_vol.json', intervalMs: VOL_POLL_MS })
-  const btcVol = useLive<VolView>('/api/btc?view=vol', { fallback: '/data/snap/btc_vol.json', intervalMs: VOL_POLL_MS })
+  const esVol = useLive<VolView>('/api/es?view=vol', { fallback: '/data/snap/es_vol.json', intervalMs: VOL_POLL_MS })
   const c = cot?.[0]
   const nv = nqVol.data
-  const bv = btcVol.data
+  const ev = esVol.data
+  const fmtQqq = qqqStrikeLabel(nqRatio)
+  const fmtSpy = qqqStrikeLabel(esRatio)
   const x = cross.data
   const prevVol = useMemo(() => previousVolDay(volHistory.data?.days, nv?.as_of_utc), [volHistory.data, nv?.as_of_utc])
 
@@ -133,27 +140,42 @@ export default function QuantTab({
         </Panel>
       </PanelGrid>
 
-      {(nv || bv) && (
+      {(nv || ev) && (
         <PanelGrid cols={2}>
           {nv && (
-            <Panel title="NQ · GEX Heatmap" src="strike QQQ × expiração · Cboe">
+            <Panel title="NQ · Depth View" src="GEX $M por ponto NQ · strike × expiração · QQQ">
               <GammaByExpiry data={nv.heatmap} />
-              <GexHeatmap data={nv.heatmap} fmtStrike={(s) => s.toFixed(0)} />
+              <DepthViewTable data={nv.heatmap} ratio={nqRatio} fmtStrike={fmtQqq} unit="NQ" />
             </Panel>
           )}
-          {bv && (
-            <Panel title="BTC · GEX Heatmap" src="strike × expiração · Deribit">
-              <GammaByExpiry data={bv.heatmap} />
-              <GexHeatmap data={bv.heatmap} fmtStrike={(s) => `$${fmtInt(s)}`} />
+          {ev && (
+            <Panel title="ES · Depth View" src="GEX $M por ponto ES · strike × expiração · SPY">
+              <GammaByExpiry data={ev.heatmap} />
+              <DepthViewTable data={ev.heatmap} ratio={esRatio} fmtStrike={fmtSpy} unit="ES" />
             </Panel>
           )}
         </PanelGrid>
       )}
 
-      {nv?.iv_surface && (
+      {(nv || ev) && (
+        <PanelGrid cols={2}>
+          {nv && (
+            <Panel title="NQ · GEX Heatmap" src="strike QQQ × expiração · Cboe">
+              <GexHeatmap data={nv.heatmap} fmtStrike={fmtQqq} />
+            </Panel>
+          )}
+          {ev && (
+            <Panel title="ES · GEX Heatmap" src="strike SPY × expiração · Cboe">
+              <GexHeatmap data={ev.heatmap} fmtStrike={fmtSpy} />
+            </Panel>
+          )}
+        </PanelGrid>
+      )}
+
+      {ev?.iv_surface && (
         <PanelGrid>
-          <Panel title="NQ · IV Surface 3D" src="QQQ · strike × expiração · lado OTM">
-            <IvSurface3D data={nv.iv_surface} />
+          <Panel title="S&P · IV Surface 3D" src="SPY · strike × expiração · lado OTM · inclui 0DTE">
+            <IvSurface3D data={ev.iv_surface} />
           </Panel>
         </PanelGrid>
       )}
@@ -176,14 +198,14 @@ export default function QuantTab({
         )}
       </PanelGrid>
 
-      {bv && (
+      {ev && (
         <PanelGrid cols={2}>
-          <Panel title="BTC · IV Term Structure" src="Deribit · ATM por expiração">
-            <IvTermStructure data={bv.iv_term} />
+          <Panel title="ES · IV Term Structure" src="SPY · ATM por expiração">
+            <IvTermStructure data={ev.iv_term} />
           </Panel>
-          {bv.iv_skew.expiry && (
-            <Panel title="BTC · IV Skew" src={`Deribit · exp. ${bv.iv_skew.expiry.slice(5)}`}>
-              <IvSkew data={{ ...bv.iv_skew, expiry: bv.iv_skew.expiry }} />
+          {ev.iv_skew.expiry && (
+            <Panel title="ES · IV Skew" src={`SPY · exp. ${ev.iv_skew.expiry.slice(5)}`}>
+              <IvSkew data={{ ...ev.iv_skew, expiry: ev.iv_skew.expiry }} />
             </Panel>
           )}
         </PanelGrid>

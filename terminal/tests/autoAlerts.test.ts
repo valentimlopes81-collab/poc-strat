@@ -53,8 +53,9 @@ describe('detectAlerts', () => {
   })
 
   it('uses the asset own distance and unit', () => {
-    const btc = (price: number): AlertSnapshot => ({ asset: 'BTC', time: 't', price, gex: -0.1, near: 300, unit: '$', levels: [{ name: 'Put Wall', value: 64000, label: '$64.000' }] })
-    const [a] = detectAlerts(btc(64500), btc(64250))
-    expect(a.title).toBe('Preço a $250 do Put Wall')
+    const es = (price: number): AlertSnapshot => ({ asset: 'ES', time: 't', price, gex: -0.1, near: 10, unit: 'pts', levels: [{ name: 'Put Wall', value: 6900, label: '690 SPY' }] })
+    expect(detectAlerts(es(6925), es(6915))).toEqual([])
+    const [a] = detectAlerts(es(6915), es(6908))
+    expect(a.title).toBe('Preço a 8pts do Put Wall')
   })
 })

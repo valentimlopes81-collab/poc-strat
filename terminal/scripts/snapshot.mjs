@@ -15,10 +15,10 @@ const outDir = path.join(root, 'public/data/snap')
 const TARGETS = [
   ['nq', '/api/nq', 'nq.json'],
   ['nq', '/api/nq?view=vol', 'nq_vol.json'],
-  ['btc', '/api/btc', 'btc.json'],
-  ['btc', '/api/btc?view=vol', 'btc_vol.json'],
+  ['es', '/api/es', 'es.json'],
+  ['es', '/api/es?view=vol', 'es_vol.json'],
   ['candles', '/api/candles?symbol=nq&tf=5m', 'candles_nq_5m.json'],
-  ['candles', '/api/candles?symbol=btc&tf=1h', 'candles_btc_1h.json'],
+  ['candles', '/api/candles?symbol=es&tf=5m', 'candles_es_5m.json'],
   ['cross', '/api/cross', 'cross.json'],
   ['macro', '/api/macro', 'macro.json'],
 ]
@@ -64,9 +64,9 @@ for (const [fn, url, file] of TARGETS) {
 // history only ever grows from data fetched in this run, never from a stale snapshot
 const now = Date.now()
 const nowS = Math.floor(now / 1000)
-if (fresh['nq.json'] || fresh['btc.json']) {
+if (fresh['nq.json'] || fresh['es.json']) {
   const file = path.join(historyDir, 'levels.json')
-  const next = appendLevels(readJson(file), levelsRow(fresh['nq.json'], fresh['btc.json'], nowS), nowS)
+  const next = appendLevels(readJson(file), levelsRow(fresh['nq.json'], fresh['es.json'], nowS), nowS)
   fs.writeFileSync(file, JSON.stringify(next))
   console.log(`ok   history/levels.json (${next.rows.length} rows)`)
 }

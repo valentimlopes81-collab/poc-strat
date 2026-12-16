@@ -19,13 +19,9 @@ function levelsFor(row: LevelRow): LevelPoint[] {
   return points.sort((a, b) => Math.abs(a.value - row.price) - Math.abs(b.value - row.price))
 }
 
-const priceLabel = (row: LevelRow) =>
-  row.asset === 'NQ' ? `NQ ${Math.round(row.price).toLocaleString('en-US')} · ${row.price_ref}` : `$${Math.round(row.price).toLocaleString('en-US')}`
+const priceLabel = (row: LevelRow) => `${row.asset} ${Math.round(row.price).toLocaleString('en-US')} · ${row.price_ref}`
 
-function fmtDist(d: number, asset: string) {
-  const abs = Math.round(Math.abs(d))
-  return asset === 'BTC' ? `$${abs.toLocaleString('en-US')}` : `${abs}pts`
-}
+const fmtDist = (d: number) => `${Math.round(Math.abs(d))}pts`
 
 function AssetPlanStructured({ row }: { row: LevelRow }) {
   const tone = row.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'
@@ -57,7 +53,7 @@ function AssetPlanStructured({ row }: { row: LevelRow }) {
                 </span>
                 <span className={`tabular-nums shrink-0 ${d >= 0 ? 'text-term-green' : 'text-term-red'}`}>
                   {d >= 0 ? '+' : '-'}
-                  {fmtDist(d, row.asset)} {d >= 0 ? 'acima' : 'abaixo'}
+                  {fmtDist(d)} {d >= 0 ? 'acima' : 'abaixo'}
                 </span>
               </div>
             )
@@ -113,12 +109,12 @@ function AssetPlanNarrative({ row }: { row: LevelRow }) {
 
 export function PlanoDoDia({ levels }: { levels: LevelRow[] }) {
   const nq = levels.find((r) => r.asset === 'NQ')
-  const btc = levels.find((r) => r.asset === 'BTC')
-  if (!nq && !btc) return null
+  const es = levels.find((r) => r.asset === 'ES')
+  if (!nq && !es) return null
   return (
     <div className="flex flex-col md:flex-row gap-4">
       {nq && (nq.scenarios?.length ? <AssetPlanStructured row={nq} /> : <AssetPlanNarrative row={nq} />)}
-      {btc && (btc.scenarios?.length ? <AssetPlanStructured row={btc} /> : <AssetPlanNarrative row={btc} />)}
+      {es && (es.scenarios?.length ? <AssetPlanStructured row={es} /> : <AssetPlanNarrative row={es} />)}
     </div>
   )
 }

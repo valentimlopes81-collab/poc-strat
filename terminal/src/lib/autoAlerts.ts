@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BtcCore, NqCore } from '../api'
+import type { NqCore } from '../api'
 import type { AlertRow } from '../types'
 
 /** What the alert rules look at, reduced to plain numbers so the rules are easy to test. */
 export interface AlertSnapshot {
-  asset: 'NQ' | 'BTC'
+  asset: 'NQ' | 'ES'
   time: string
   price: number
   gex: number
@@ -15,6 +15,9 @@ export interface AlertSnapshot {
 }
 
 const fmt = (v: number) => Math.round(v).toLocaleString('pt-PT')
+
+// ~30 NQ points and ~10 ES points are about the same distance in % terms
+const NEAR: Record<AlertSnapshot['asset'], number> = { NQ: 30, ES: 10 }
 
 export function nqSnapshot(core: NqCore): AlertSnapshot {
   const l = core.level
@@ -28,19 +31,8 @@ export function nqSnapshot(core: NqCore): AlertSnapshot {
   if (core.zero_dte?.gamma_wall != null && core.zero_dte.gamma_wall !== l.call_wall && core.zero_dte.gamma_wall !== l.put_wall) {
     add('Gamma Wall 0DTE', core.zero_dte.gamma_wall, l.dte0_dominant_ref)
   }
-  return { asset: 'NQ', time: l.as_of_utc, price: l.price, gex: l.gex_total_b, near: 30, unit: 'pts', levels }
-}
-
-export function btcSnapshot(core: BtcCore): AlertSnapshot {
-  const l = core.level
-  const levels: AlertSnapshot['levels'] = []
-  const add = (name: string, value: number | null) => {
-    if (value != null) levels.push({ name, value, label: `$${fmt(value)}` })
-  }
-  add('Call Wall', l.call_wall)
-  add('Put Wall', l.put_wall)
-  add('Zero-gamma', l.zero_gamma)
-  return { asset: 'BTC', time: l.as_of_utc, price: l.price, gex: l.gex_total_b, near: 300, unit: '$', levels }
+  const asset = l.asset === 'ES' ? 'ES' : 'NQ'
+  return { asset, time: l.as_of_utc, price: l.price, gex: l.gex_total_b, near: NEAR[asset], unit: 'pts', levels }
 }
 
 const dist = (s: AlertSnapshot, d: number) => (s.unit === '$' ? `$${fmt(Math.abs(d))}` : `${fmt(Math.abs(d))}${s.unit}`)
@@ -119,13 +111,13 @@ function beep() {
  * Alerts are kept in this browser only. With `notify` on, each new alert
  * also raises a desktop notification and a short tone.
  */
-export function useAutoAlerts(nq: NqCore | null, btc: BtcCore | null, notify: boolean): AlertRow[] {
+export function useAutoAlerts(nq: NqCore | null, es: NqCore | null, notify: boolean): AlertRow[] {
   const [alerts, setAlerts] = useState<AlertRow[]>(load)
-  const last = useRef<{ NQ?: AlertSnapshot; BTC?: AlertSnapshot }>({})
+  const last = useRef<{ NQ?: AlertSnapshot; ES?: AlertSnapshot }>({})
 
   useEffect(() => {
     const fresh: AlertRow[] = []
-    for (const snap of [nq && nqSnapshot(nq), btc && btcSnapshot(btc)]) {
+    for (const snap of [nq && nqSnapshot(nq), es && nqSnapshot(es)]) {
       if (!snap) continue
       const prev = last.current[snap.asset]
       if (prev && prev.time !== snap.time) fresh.push(...detectAlerts(prev, snap))
@@ -147,7 +139,7 @@ export function useAutoAlerts(nq: NqCore | null, btc: BtcCore | null, notify: bo
         for (const a of fresh) new Notification(`${a.asset} · ${a.title}`, { body: a.detail, tag: `${a.asset}-${a.title}` })
       }
     }
-  }, [nq, btc, notify])
+  }, [nq, es, notify])
 
   return alerts
 }

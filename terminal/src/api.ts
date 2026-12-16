@@ -51,10 +51,14 @@ export interface ZeroDte {
   volume_calls: number
   volume_puts: number
   strikes: StrikeValue[]
+  /** OI (as of the open) and today's volume per strike, ±3% around spot */
+  by_strike?: Array<{ strike: number; call_oi: number; put_oi: number; call_vol: number; put_vol: number }>
 }
 
+/** NQ (QQQ options) and ES (SPY options) share this shape */
 export interface NqCore extends CoreBase {
   meta: {
+    etf?: 'QQQ' | 'SPY'
     ratio: number | null
     spot_qqq_delayed: number
     spot_basis: 'futuros' | 'cboe_delayed'
@@ -73,18 +77,7 @@ export interface NqCore extends CoreBase {
   volume_strikes: Array<{ strike: number; calls: number; puts: number }>
 }
 
-export interface BtcCore extends CoreBase {
-  meta: {
-    contracts: number
-    dvol: number | null
-    funding_8h_pct: number | null
-    perp_oi_usd: number | null
-    perp_mark: number | null
-  }
-  zero_gammas: number[]
-  max_pain: number | null
-  first_expiry_iv: number | null
-}
+export type IndexCore = NqCore
 
 export interface HeatmapData {
   spot: number

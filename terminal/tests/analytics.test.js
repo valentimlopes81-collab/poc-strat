@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBtcCore } from '../api/_lib/btc-analytics.js'
-import { alignedRatio, buildCore, buildVol, vixReading } from '../api/_lib/nq-analytics.js'
+import { ES_CFG, alignedRatio, buildCore, buildVol, vixReading } from '../api/_lib/nq-analytics.js'
 
 const NOW = Date.parse('2026-11-16T17:00:00Z')
 const HOUR = 1 / 24 / 365.25
@@ -117,8 +116,10 @@ describe('buildVol', () => {
     expect(vol.iv_skew.expiry).toBe('2026-11-20')
     for (const r of vol.iv_skew.rows) expect(r.cp).toBe(r.strike <= 665 ? 'P' : 'C')
   })
-  it('surface leaves out an expiry in its last day', () => {
-    expect(vol.iv_surface.expiries.map((e) => e.expiry)).toEqual(['2026-11-20'])
+  it('surface keeps 0DTE while it has a few hours left, not in its last ones', () => {
+    expect(vol.iv_surface.expiries.map((e) => e.expiry)).toEqual(['2026-11-16', '2026-11-20'])
+    const lastHour = buildVol(chainOf([...liquid, contract(665, 'P', 500, { T: HOUR })]))
+    expect(lastHour.iv_surface.expiries.map((e) => e.expiry)).toEqual(['2026-11-20'])
   })
   it('term structure has one row per expiry with a 25-delta risk reversal', () => {
     expect(vol.iv_term.rows.map((r) => r.expiry)).toEqual(['2026-11-16', '2026-11-20'])
@@ -126,27 +127,31 @@ describe('buildVol', () => {
   })
 })
 
-describe('buildBtcCore', () => {
-  const rows = [
-    { strike: 60000, cp: 'P', oi: 800, T: 0.03, iv: 0.45, expiry: '2026-11-27', dte: 10, volume: 0, mid: 0 },
-    { strike: 65000, cp: 'C', oi: 100, T: 0.03, iv: 0.42, expiry: '2026-11-27', dte: 10, volume: 0, mid: 0 },
-    { strike: 65000, cp: 'P', oi: 100, T: 0.03, iv: 0.42, expiry: '2026-11-27', dte: 10, volume: 0, mid: 0 },
-    { strike: 70000, cp: 'C', oi: 900, T: 0.03, iv: 0.44, expiry: '2026-11-27', dte: 10, volume: 0, mid: 0 },
-    { strike: 90000, cp: 'C', oi: 500, T: 0.5, iv: 0.5, expiry: '2027-05-28', dte: 190, volume: 0, mid: 0 },
-  ]
-  const core = buildBtcCore(rows, 65000, { dvol: 42.93, perp: { funding_8h: 0.0000841, open_interest: 7e8, mark_price: 65010 }, nowMs: NOW })
+describe('ES config', () => {
+  const ratio = 10.05
+  const spyBook = book.map((c) => ({ ...c }))
+  const esCandles = [{ time: (NOW - 15 * 60_000) / 1000, open: 665 * ratio, close: 665 * ratio }]
+  const core = buildCore(chainOf(spyBook), { nqCandles: esCandles, nqLast: 666 * ratio, nowMs: NOW }, ES_CFG)
 
-  it('ignores expiries beyond the 60 day window', () => {
-    expect(core.meta.contracts).toBe(4)
-    expect(core.level.call_wall).toBe(70000)
-    expect(core.level.put_wall).toBe(60000)
+  it('labels levels with SPY and ES points', () => {
+    expect(core.level.asset).toBe('ES')
+    expect(core.meta.etf).toBe('SPY')
+    expect(core.level.price_ref).toBe('SPY 666.00')
+    expect(core.level.call_wall_ref).toBe(`670.0 SPY (~${Math.round(670 * ratio).toLocaleString('en-US')} ES)`)
   })
-  it('exposes DVOL and funding as a percentage', () => {
-    expect(core.meta.dvol).toBe(42.93)
-    expect(core.meta.funding_8h_pct).toBeCloseTo(0.0084, 4)
+  it('accepts an ES/SPY ratio and rejects an NQ/QQQ one', () => {
+    expect(alignedRatio(665, null, esCandles, ES_CFG)).toBeCloseTo(ratio, 6)
+    expect(alignedRatio(665, null, [{ time: 1, open: 665 * 41, close: 665 * 41 }], ES_CFG)).toBeNull()
   })
-  it('zero gamma sits between the walls', () => {
-    expect(core.level.zero_gamma).toBeGreaterThan(60000)
-    expect(core.level.zero_gamma).toBeLessThan(70000)
+})
+
+describe('0DTE by strike', () => {
+  const core = buildCore(chainOf(book), { nowMs: NOW })
+  it('sums OI and volume per strike for the 0DTE expiry only, near spot', () => {
+    expect(core.zero_dte.by_strike).toEqual([
+      { strike: 660, call_oi: 0, put_oi: 5000, call_vol: 0, put_vol: 300 },
+      { strike: 665, call_oi: 800, put_oi: 900, call_vol: 50, put_vol: 70 },
+      { strike: 670, call_oi: 6000, put_oi: 0, call_vol: 400, put_vol: 0 },
+    ])
   })
 })

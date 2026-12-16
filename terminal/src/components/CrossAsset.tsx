@@ -96,7 +96,7 @@ export function CorrMatrix({ data }: { data: CrossData }) {
 }
 
 const ROLLING: Array<{ key: string; label: string }> = [
-  { key: 'btc', label: 'BTC' },
+  { key: 'es', label: 'ES' },
   { key: 'dxy', label: 'DXY' },
   { key: 'vix', label: 'VIX' },
   { key: 'us10y', label: 'US10Y' },

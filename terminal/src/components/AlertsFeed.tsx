@@ -10,17 +10,17 @@ const SEVERITY_DOT: Record<AlertRow['severity'], string> = {
   system: 'bg-term-muted',
 }
 
-type Filter = 'all' | 'NQ' | 'BTC' | 'critical' | 'auto'
+type Filter = 'all' | 'NQ' | 'ES' | 'critical' | 'auto'
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: 'Todos' },
   { id: 'NQ', label: 'NQ' },
-  { id: 'BTC', label: 'BTC' },
+  { id: 'ES', label: 'ES' },
   { id: 'critical', label: 'Críticos' },
   { id: 'auto', label: 'Automáticos' },
 ]
 
 function matches(a: AlertRow, filter: Filter, query: string) {
-  if (filter === 'NQ' || filter === 'BTC') {
+  if (filter === 'NQ' || filter === 'ES') {
     if (a.asset !== filter) return false
   } else if (filter === 'critical') {
     if (a.severity !== 'critical') return false

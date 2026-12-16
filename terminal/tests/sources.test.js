@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldOptionsFlow, snapToGrid } from '../api/candles.js'
 import { parseChain } from '../api/_lib/cboe.js'
-import { parseSummary } from '../api/_lib/deribit.js'
 
 const NOW = Date.parse('2026-11-16T17:00:00Z') // 12:00 New York, market open
 
@@ -50,25 +49,6 @@ describe('Cboe chain', () => {
   it('reads the quote and converts its New York time to UTC', () => {
     expect(chain.spot).toBe(665.5)
     expect(new Date(chain.quoteTimeMs).toISOString()).toBe('2026-11-16T16:45:00.000Z')
-  })
-})
-
-describe('Deribit summary', () => {
-  const rows = parseSummary(
-    [
-      { instrument_name: 'BTC-27NOV26-70000-C', mark_iv: 42.5, open_interest: 12, underlying_price: 65000, mark_price: 0.01 },
-      { instrument_name: 'BTC-16NOV26-65000-P', mark_iv: 50, open_interest: 5 }, // settled at 08:00 UTC today
-      { instrument_name: 'BTC-PERPETUAL', mark_iv: 0 },
-      { instrument_name: 'BTC-27NOV26-60000-P', mark_iv: 0, open_interest: 3 },
-    ],
-    NOW,
-  )
-  it('keeps only live options with an IV', () => {
-    expect(rows).toHaveLength(1)
-  })
-  it('decodes name, converts IV to a decimal and prices in USD', () => {
-    expect(rows[0]).toMatchObject({ strike: 70000, cp: 'C', expiry: '2026-11-27', iv: 0.425, oi: 12, dte: 10 })
-    expect(rows[0].mid).toBeCloseTo(650, 6)
   })
 })
 

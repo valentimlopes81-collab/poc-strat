@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { HistoryRow } from '../lib/history'
-import { fmtInt, signed } from '../lib/levels'
+import { signed } from '../lib/levels'
 import { LineChart, SERIES_COLORS, type LineSeries } from './LineChart'
 import { Segmented } from './Panel'
 
-type Asset = 'nq' | 'btc'
+type Asset = 'nq' | 'es'
 type Range = '3d' | '30d' | 'all'
 const RANGE_S: Record<Range, number> = { '3d': 3 * 86400, '30d': 30 * 86400, all: Infinity }
 const ZERO = [{ value: 0, label: 'flip de regime' }]
@@ -28,9 +28,8 @@ export function LevelHistory({ rows }: { rows: HistoryRow[] }) {
     const cutoff = Date.now() / 1000 - RANGE_S[range]
     const win = rows.filter((r) => r.t >= cutoff)
     const gex: LineSeries[] = [{ label: 'GEX total', color: SERIES_COLORS[0], data: pick(win, (r) => r[asset]?.gex) }]
-    const price = asset === 'nq' ? (r: HistoryRow) => r.nq?.q : (r: HistoryRow) => r.btc?.p
     const levels: LineSeries[] = [
-      { label: asset === 'nq' ? 'Preço (QQQ)' : 'Preço', color: SERIES_COLORS[0], data: pick(win, price) },
+      { label: asset === 'nq' ? 'Preço (QQQ)' : 'Preço (SPY)', color: SERIES_COLORS[0], data: pick(win, (r) => r[asset]?.q) },
       { label: 'Zero-gamma', color: SERIES_COLORS[1], data: pick(win, (r) => r[asset]?.zg) },
       { label: 'Call Wall', color: SERIES_COLORS[2], data: pick(win, (r) => r[asset]?.cw) },
       { label: 'Put Wall', color: SERIES_COLORS[3], data: pick(win, (r) => r[asset]?.pw) },
@@ -45,7 +44,7 @@ export function LevelHistory({ rows }: { rows: HistoryRow[] }) {
         <Segmented
           options={[
             { value: 'nq', label: 'NQ' },
-            { value: 'btc', label: 'BTC' },
+            { value: 'es', label: 'ES' },
           ]}
           value={asset}
           onChange={setAsset}
@@ -70,7 +69,7 @@ export function LevelHistory({ rows }: { rows: HistoryRow[] }) {
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wide text-term-muted mb-1">Preço vs níveis</div>
-            <LineChart series={levels} format={asset === 'nq' ? (v) => v.toFixed(1) : (v) => fmtInt(v)} height={190} intraday />
+            <LineChart series={levels} format={(v) => v.toFixed(1)} height={190} intraday />
           </div>
         </div>
       )}

@@ -22,6 +22,15 @@ import {
 import { round } from './http.js'
 
 export const QQQ_MULT = 100
+
+// The same analytics serve any index whose options trade on an ETF proxy:
+// levels are computed on the ETF chain and converted to futures points with
+// the futures/ETF ratio. Field names keep the historical `_qqq` suffix and
+// mean "in ETF strike units" for every config.
+export const NQ_CFG = { asset: 'NQ', etf: 'QQQ', ratioMin: 30, ratioMax: 55 }
+export const ES_CFG = { asset: 'ES', etf: 'SPY', ratioMin: 8, ratioMax: 12 }
+const ZERO_DTE_BAND = 0.03
+const SURFACE_MAX_IV = 1.5
 const EXPOSURE_MAX_DTE = 21
 const DAY_YEARS = 1 / 365.25
 
@@ -38,7 +47,7 @@ export function vixReading(v) {
 // NQ/QQQ ratio taken at the same instant: the QQQ quote is ~15 min delayed, so
 // pairing it with the latest futures print would bake the last 15 minutes of
 // movement into the ratio. Uses the futures candle covering the quote time.
-export function alignedRatio(qqqSpot, quoteTimeMs, nqCandles) {
+export function alignedRatio(qqqSpot, quoteTimeMs, nqCandles, cfg = NQ_CFG) {
   if (!qqqSpot || !nqCandles?.length) return null
   let px = null
   if (quoteTimeMs) {
@@ -55,7 +64,7 @@ export function alignedRatio(qqqSpot, quoteTimeMs, nqCandles) {
   }
   px ??= nqCandles[nqCandles.length - 1].close
   const ratio = px / qqqSpot
-  return ratio > 30 && ratio < 55 ? ratio : null
+  return ratio > cfg.ratioMin && ratio < cfg.ratioMax ? ratio : null
 }
 
 // Vanna and charm are read as "what dealers must trade as a day passes / as
@@ -171,9 +180,27 @@ const ladder = (agg, n) =>
     .sort((a, b) => a.strike - b.strike)
     .map((s) => ({ strike: s.strike, gex: round(s.value, 0) }))
 
-export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, nowMs = Date.now() } = {}) {
+// OI and today's volume per strike of the 0DTE expiry, near spot.
+function zeroDteByStrike(contracts, spot) {
+  const agg = new Map()
+  for (const r of contracts) {
+    if (Math.abs(r.strike / spot - 1) > ZERO_DTE_BAND) continue
+    let a = agg.get(r.strike)
+    if (!a) agg.set(r.strike, (a = { strike: r.strike, call_oi: 0, put_oi: 0, call_vol: 0, put_vol: 0 }))
+    if (r.cp === 'C') {
+      a.call_oi += r.oi
+      a.call_vol += r.volume ?? 0
+    } else {
+      a.put_oi += r.oi
+      a.put_vol += r.volume ?? 0
+    }
+  }
+  return [...agg.values()].sort((a, b) => a.strike - b.strike)
+}
+
+export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, nowMs = Date.now() } = {}, cfg = NQ_CFG) {
   const spotDelayed = chain.spot
-  const ratio = alignedRatio(spotDelayed, chain.quoteTimeMs, nqCandles)
+  const ratio = alignedRatio(spotDelayed, chain.quoteTimeMs, nqCandles, cfg)
   const nqPrice = nqLast ?? (nqCandles?.length ? nqCandles[nqCandles.length - 1].close : null)
   // Where QQQ would be now given where the futures are: lets the levels stay
   // meaningful overnight, when the chain is frozen but NQ keeps trading.
@@ -184,7 +211,7 @@ export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, 
   const all = chain.contracts ?? chain.rows
   const flowRows = rows.filter(outlivesTheDay)
   const toNq = (qqq) => (ratio && qqq != null ? Math.round(qqq * ratio) : null)
-  const ref = (qqq) => (qqq == null ? null : `${qqq.toFixed(1)} QQQ${ratio ? ` (~${Math.round(qqq * ratio).toLocaleString('en-US')} NQ)` : ''}`)
+  const ref = (qqq) => (qqq == null ? null : `${qqq.toFixed(1)} ${cfg.etf}${ratio ? ` (~${Math.round(qqq * ratio).toLocaleString('en-US')} ${cfg.asset})` : ''}`)
 
   const gexAgg = gexByStrike(rows, spot, QQQ_MULT)
   const { call: callWall, put: putWall } = walls(gexAgg)
@@ -214,6 +241,7 @@ export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, 
       volume_calls: vol.calls,
       volume_puts: vol.puts,
       strikes: ladder(agg, 10),
+      by_strike: zeroDteByStrike(all.filter((r) => r.expiry === zd.expiry), spot),
     }
   }
 
@@ -224,10 +252,10 @@ export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, 
   const pcrVol = putCallRatio(all, 'volume')
 
   const level = {
-    asset: 'NQ',
+    asset: cfg.asset,
     as_of_utc: new Date(nowMs).toISOString().slice(0, 19) + 'Z',
     price: nqPrice != null ? round(nqPrice, 2) : toNq(spot),
-    price_ref: `QQQ ${spot.toFixed(2)}`,
+    price_ref: `${cfg.etf} ${spot.toFixed(2)}`,
     price_qqq: round(spot, 2),
     gex_total_b: gexTotalB,
     gex_regime: regimeLabel(gexTotalB),
@@ -251,6 +279,7 @@ export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, 
   return {
     level,
     meta: {
+      etf: cfg.etf,
       ratio: round(ratio, 4),
       spot_qqq_delayed: round(spotDelayed, 2),
       spot_basis: spotLive ? 'futuros' : 'cboe_delayed',
@@ -314,15 +343,17 @@ export function buildVol(chain) {
 
   // OTM side only (puts below spot, calls above): one smooth sheet instead of
   // overlapping call/put surfaces.
-  // an expiry in its last hours has wing IVs in the hundreds of percent, which flattens every other expiry on the z axis
-  const surfaceExpiries = byExpiry.filter(([, g]) => g[0].T > 1 / 365).slice(0, 8)
+  // 0DTE stays in while it has a few hours left (its skew is what the desk
+  // watches); in its last hours wing IVs run into the hundreds of percent and
+  // flatten every other expiry on the z axis, hence the cut-off and the cap.
+  const surfaceExpiries = byExpiry.filter(([, g]) => g[0].T > 2 / 24 / 365.25).slice(0, 8)
   const surfaceRows = []
   for (const [expiry, g] of surfaceExpiries) {
     const byStrike = new Map()
     for (const r of g) {
       if (r.oi < 30 || r.strike < spot * 0.92 || r.strike > spot * 1.08) continue
       const otm = r.strike <= spot ? r.cp === 'P' : r.cp === 'C'
-      if (otm) byStrike.set(r.strike, r.iv * 100)
+      if (otm && r.iv < SURFACE_MAX_IV) byStrike.set(r.strike, r.iv * 100)
     }
     for (const [strike, iv] of [...byStrike.entries()].sort((a, b) => a[0] - b[0])) {
       surfaceRows.push({ expiry, dte: g[0].dte, strike, moneyness_pct: round((strike / spot - 1) * 100, 2), iv: round(iv, 2) })

@@ -9,7 +9,7 @@ import { fetchChart } from './_lib/yahoo.js'
 
 const ASSETS = [
   { key: 'nq', label: 'NQ', symbol: 'NQ=F' },
-  { key: 'btc', label: 'BTC', symbol: 'BTC-USD' },
+  { key: 'es', label: 'ES', symbol: 'ES=F' },
   { key: 'dxy', label: 'DXY', symbol: 'DX-Y.NYB' },
   { key: 'vix', label: 'VIX', symbol: '^VIX' },
   { key: 'us10y', label: 'US10Y', symbol: '^TNX' },
@@ -20,8 +20,8 @@ const ROLL = 30
 const dateOf = (c) => new Date(c.time * 1000).toISOString().slice(0, 10)
 const pctChange = (closes, back) => (closes.length > back ? (closes.at(-1) / closes.at(-1 - back) - 1) * 100 : null)
 
-// Daily returns of two assets over the dates both traded (BTC also trades
-// weekends, so each return spans from one common date to the next).
+// Daily returns of two assets over the dates both traded (each return spans
+// from one common date to the next, so holidays on one side do not break it).
 function alignedReturns(a, b) {
   const bByDate = new Map(b.map((c) => [dateOf(c), c.close]))
   const dates = []

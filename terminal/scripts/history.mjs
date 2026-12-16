@@ -6,26 +6,25 @@ const HOUR = 3600
 const DAY = 24 * HOUR
 const r = (v, dp) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** dp) / 10 ** dp)
 
-export function levelsRow(nq, btc, t) {
+function indexRow(core) {
+  const l = core.level
+  return {
+    p: r(l.price, 0),
+    q: r(l.price_qqq, 2),
+    gex: r(l.gex_total_b, 3),
+    zg: r(l.zero_gamma_qqq, 1),
+    cw: l.call_wall_qqq ?? null,
+    pw: l.put_wall_qqq ?? null,
+    w0: core.zero_dte?.gamma_wall_qqq ?? null,
+    vix: l.vix ?? null,
+    iv: r(core.meta?.iv30, 1),
+  }
+}
+
+export function levelsRow(nq, es, t) {
   const row = { t }
-  if (nq?.level) {
-    const l = nq.level
-    row.nq = {
-      p: r(l.price, 0),
-      q: r(l.price_qqq, 2),
-      gex: r(l.gex_total_b, 3),
-      zg: r(l.zero_gamma_qqq, 1),
-      cw: l.call_wall_qqq ?? null,
-      pw: l.put_wall_qqq ?? null,
-      w0: nq.zero_dte?.gamma_wall_qqq ?? null,
-      vix: l.vix ?? null,
-      iv: r(nq.meta?.iv30, 1),
-    }
-  }
-  if (btc?.level) {
-    const l = btc.level
-    row.btc = { p: r(l.price, 0), gex: r(l.gex_total_b, 3), zg: l.zero_gamma ?? null, cw: l.call_wall ?? null, pw: l.put_wall ?? null, dvol: btc.meta?.dvol ?? null, f: btc.meta?.funding_8h_pct ?? null }
-  }
+  if (nq?.level) row.nq = indexRow(nq)
+  if (es?.level) row.es = indexRow(es)
   return row
 }
 
@@ -48,7 +47,7 @@ export function thin(rows, nowS) {
 
 export function appendLevels(history, row, nowS) {
   const rows = (history?.rows ?? []).filter((x) => Math.abs(x.t - row.t) >= 60)
-  if (row.nq || row.btc) rows.push(row)
+  if (row.nq || row.es) rows.push(row)
   return { rows: thin(rows, nowS) }
 }
 
