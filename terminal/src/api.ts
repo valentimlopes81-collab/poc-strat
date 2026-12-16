@@ -151,6 +151,11 @@ export interface Play {
   grade: 'A' | 'B'
   type: string
   side: 'long' | 'short'
+  etf: string
+  entry_etf: number
+  stop_etf: number | null
+  tp1_etf: number | null
+  tp2_etf: number | null
   trigger: string
   entry: number
   stop: number
@@ -161,9 +166,9 @@ export interface Play {
   contracts: number
   micro: string
   risk_usd: number
-  p_reaction: number
-  ev_r: number
-  edge_vs_placebo_pp: number
+  p_reaction: number | null
+  ev_r: number | null
+  edge_vs_placebo_pp: number | null
   confluence: string[]
   dist_pts: number
   dist_atr: number | null
@@ -173,6 +178,10 @@ export interface Play {
 
 export interface PlaysResp {
   asset: 'NQ' | 'ES'
+  etf: string
+  ratio: number | null
+  price_etf: number | null
+  k_etf: number | null
   session: string
   pd_session: string | null
   window: 'pre' | 'open' | 'closed'
@@ -180,8 +189,8 @@ export interface PlaysResp {
   price: number
   atr14: number | null
   k: number | null
-  levels: Record<'pd_poc' | 'pd_vah' | 'pd_val' | 'on_poc' | 'vwap', number | null>
-  gex_levels: Record<string, number>
+  pocs: Record<string, number>
+  gex_levels: Array<{ key: string; label: string; etf: number; pts: number }>
   gex_total_b: number | null
   bias: {
     regime: string
@@ -198,6 +207,7 @@ export interface PlaysResp {
     pd_close: number | null
     gap_pts: number | null
     on_range: [number, number] | null
+    at_level?: string | null
   }
   plays: Play[]
   risk_usd: number

@@ -25,37 +25,49 @@ horários e no painel **Plays do Dia** do terminal (`terminal/api/_lib/plays.js`
 
 | Nível   | Reação | vs placebo 45% | Uso |
 |---------|--------|----------------|-----|
-| PD POC  | 62%    | +16,7 p.p. (p = 0,026) | negociável (A) |
-| ON POC  | 59%    | +13,5 p.p. (p = 0,056) | negociável (A) |
-| PD VAH  | 51%    | +5,7 p.p. (n.s.)       | negociável fraco (B) |
-| VWAP    | 48,5%  | ≈ acaso                | só informação |
-| PD VAL  | 37,5%  | abaixo do acaso        | só informação, **nunca** suporte |
+| PD POC  | 62%    | +16,7 p.p. (p = 0,026) | confluência dos strikes de GEX |
+| ON POC  | 59%    | +13,5 p.p. (p = 0,056) | confluência dos strikes de GEX |
+| PD VAH  | 51%    | +5,7 p.p. (n.s.)       | fora |
+| VWAP    | 48,5%  | ≈ acaso                | fora |
+| PD VAL  | 37,5%  | abaixo do acaso        | fora, **nunca** suporte |
 
 - O POC não é íman: o que prevê uma visita é a **distância** (−47,7 p.p. por ATR), não o POC.
 - A "regra dos 80%" cumpriu-se em 47%: não serve de gatilho.
 - Os níveis seguram melhor em gamma positivo (+0,37) e pior em negativo (−1,17, amostra pequena).
 
-## Tradução para setups (o que o terminal calcula)
+## Tradução para setups (o que o terminal calcula, decidido a 16/12)
 
+O utilizador vê o gráfico do QQQ para entrar e executa no MNQ. As entradas são os **strikes de GEX
+do ETF** e não o Volume Profile.
+
+- **Níveis de entrada (strikes QQQ/SPY):** primeiro o 0DTE (Gamma Wall, Call Resistance,
+  Put Support), depois Call/Put Wall e zero-gamma. Cada um aparece em strike e em pontos NQ/ES,
+  convertido com o rácio ao vivo, que muda durante o dia. Strikes a menos de k uns dos outros
+  juntam-se numa só play.
+- **POC só como confluência:** um PD/ON POC a ≤ k do strike sobe a nota para A. É o único nível com
+  edge medido (62% / 59%).
+- **VAH e VAL ficam de fora:** a VAL ficou abaixo do placebo e a VAH não foi significativa. A
+  dificuldade em conjugá-las com o GEX era real.
+- **Edge dos strikes de GEX ainda não medido:** o paper só testou o Volume Profile contra placebo.
+  O terminal grava todos os dias os strikes e as plays antes da abertura
+  (`terminal/public/data/history/session_plays.json`). Com 40–60 sessões corre-se o mesmo teste de
+  1.º toque com placebo. Até lá, nunca apresentar estas plays como tendo edge demonstrado.
 - **Amplitude esperada:** ln(amp) = a + 0,107·neg + 0,834·ln VIX(t−1) + 0,260·ln amp(t−1). A
   constante é recalibrada nos últimos 250 dias, com smearing de Duan. Segunda e sexta são 7% mais
-  calmas.
-- **Bias numérica pré-registada:** "amplitude ACIMA/ABAIXO da mediana 20d". É verificável no dia
-  seguinte, não é uma frase vaga.
-- **Barreira k = 0,10 × ATR14 diário:** foi com ela que o edge foi medido. Stop = k e TP1 = k (1R).
-  A expectativa por toque é 2p − 1: PD POC +0,24R, ON POC +0,18R, VAH +0,02R, antes de custos.
-- **Gamma positivo:** fade do 1.º toque nos POCs.
-- **Gamma negativo:** só quebra + reteste, stop 2k, metade do tamanho.
-- **Risco:** 250 $ por trade (1% de 25.000 $). Contratos MNQ/MES = 250 / (stop × valor do ponto).
-  Se 1 micro já passa os 250 $, saltar ou reduzir.
-- **Confluência:** um nível de GEX (Call/Put Wall, Gamma Wall 0DTE, zero-gamma) a ≤ k de um POC
-  sobe a nota. No diário, a confluência de GEX valeu +93 $/trade (IC [25; 162]).
-- **Execução:** os erros assumidos (antecipação, pressa, perseguir o preço) custaram cerca de 69 $
-  por trade. O maior ganho marginal está em cortá-los.
+  calmas. Strikes fora da amplitude esperada não geram play.
+- **Bias numérica pré-registada:** "amplitude ACIMA/ABAIXO da mediana 20d".
+- **Barreira k = 0,10 × ATR14 diário:** stop = TP1 = k (1R); em gamma negativo, 2k.
+- **Gamma positivo:** fade do 1.º toque no strike.
+- **Gamma negativo:** só quebra + reteste (atravessa ≥ k e volta), metade do tamanho.
+- **Preço em cima de um strike:** sem lado até sair ≥ k dele.
+- **Risco:** 250 $ por trade (1% de 25.000 $). Contratos = 250 / (stop × valor do ponto). Se 1 micro
+  já passa os 250 $, saltar ou reduzir.
+- **Execução:** os erros assumidos custaram cerca de 69 $ por trade. A confluência de GEX valeu
+  +93 $ por trade no diário.
 
 ## Para o briefing
 
-- Correr `node terminal/scripts/plays.mjs` antes da abertura. Usa o GEX do fecho, o VIX de ontem,
+- Correr `cd terminal && node scripts/plays.mjs --record` antes da abertura (grava a amostra). Usa o GEX do fecho, o VIX de ontem,
   a amplitude de ontem e o overnight.
 - Escrever a bias com: regime, amplitude esperada (pts e %), bias numérica vs mediana 20d,
   P(|r| > 1,5%), tamanho, abordagem (fade vs quebra + reteste) e as plays com entrada, stop,

@@ -29,6 +29,9 @@ function BiasBox({ d }: { d: PlaysResp }) {
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <span className="text-term-text text-[13px] font-semibold">{d.asset}</span>
         <span className="text-term-text">{fmt(d.price, 2)}</span>
+        <span className="text-term-muted">
+          {d.etf} {fmt(d.price_etf, 2)} · rácio {d.ratio?.toFixed(2) ?? '—'}
+        </span>
         <span className={`px-1.5 py-0.5 border text-[10px] ${neg ? 'border-term-red text-term-red' : 'border-term-green text-term-green'}`}>
           {b.regime} · GEX {d.gex_total_b != null ? `${d.gex_total_b > 0 ? '+' : ''}${d.gex_total_b.toFixed(2)}B` : '—'}
         </span>
@@ -45,23 +48,46 @@ function BiasBox({ d }: { d: PlaysResp }) {
         <div>
           <Kv k="Tamanho" v={b.sizing} cls={neg ? 'text-term-red' : ''} />
           <Kv k="Abordagem" v={b.approach} />
-          <Kv k="ATR14 · k" v={`${fmt(d.atr14)} · ${fmt(d.k)} pts`} />
+          <Kv k="ATR14 · k" v={`${fmt(d.atr14)} · ${fmt(d.k)} pts (${d.k_etf?.toFixed(2) ?? '—'} ${d.etf})`} />
           <Kv k="Overnight" v={b.on_range ? `${fmt(b.on_range[0])} – ${fmt(b.on_range[1])}` : '—'} />
           <Kv k={`vs fecho PD (${d.pd_session?.slice(5) ?? '—'})`} v={b.gap_pts != null ? `${b.gap_pts > 0 ? '+' : ''}${fmt(b.gap_pts)} pts` : '—'} cls={b.gap_pts != null ? (b.gap_pts >= 0 ? 'text-term-green' : 'text-term-red') : ''} />
         </div>
       </div>
+      {b.at_level && (
+        <div className="mt-2 text-term-amber">
+          ⚑ Preço em cima de {b.at_level}: sem lado até sair ≥ k ({fmt(d.k)} pts) — aí vale a regra do regime (
+          {neg ? 'quebra + reteste' : 'fade do regresso'}).
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-term-muted">
-        <span>PD POC <b className="text-term-text">{fmt(d.levels.pd_poc)}</b></span>
-        <span>ON POC <b className="text-term-text">{fmt(d.levels.on_poc)}</b></span>
-        <span>PD VAH <b className="text-term-text">{fmt(d.levels.pd_vah)}</b></span>
-        <span>PD VAL {fmt(d.levels.pd_val)} <i>(só info)</i></span>
-        <span>VWAP {fmt(d.levels.vwap)} <i>(só info)</i></span>
-        {Object.entries(d.gex_levels).map(([k, v]) => (
+        {(Array.isArray(d.gex_levels) ? d.gex_levels : []).map((g) => (
+          <span key={g.key}>
+            {g.label}{' '}
+            <b className="text-term-text">
+              {g.etf} {d.etf}
+            </b>{' '}
+            ≈ {fmt(g.pts)}
+          </span>
+        ))}
+        {Object.entries(d.pocs ?? {}).map(([k, v]) => (
           <span key={k}>
-            {k} <b className="text-term-text">{fmt(v)}</b>
+            {k} {fmt(v)} <i>(confluência)</i>
           </span>
         ))}
       </div>
+    </div>
+  )
+}
+
+function Price({ label, etf, pts, unit, cls, extra }: { label: string; etf: number | null; pts: number | null; unit: string; cls: string; extra?: string }) {
+  return (
+    <div>
+      <div className="text-[9px] text-term-muted">{label}</div>
+      <div className={`text-[13px] ${cls}`}>
+        {etf == null ? '—' : etf.toFixed(2)} <span className="text-[9px] text-term-muted">{unit}</span>
+      </div>
+      <div className="text-[10px] text-term-muted">≈ {fmt(pts)}</div>
+      {extra && <div className="text-[9px] text-term-muted truncate">{extra}</div>}
     </div>
   )
 }
@@ -77,30 +103,16 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
         <span className={`px-1.5 border font-semibold ${sideCls}`}>{long ? 'LONG' : 'SHORT'}</span>
         <span className="text-term-text font-semibold">{p.level}</span>
         <span className="text-term-muted">· {p.type}</span>
-        {p.confluence.length > 0 && <span className="text-term-amber">+ confluência {p.confluence.join(', ')}</span>}
+        {p.confluence.length > 0 && <span className="text-term-amber">+ {p.confluence.join(', ')}</span>}
         <span className="ml-auto text-term-muted">
           a {fmt(Math.abs(p.dist_pts))} pts ({p.dist_atr?.toFixed(2) ?? '—'} ATR){!p.reachable && ' · fora da amplitude esperada'}
         </span>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-x-3 gap-y-1 my-1.5">
-        <div>
-          <div className="text-[9px] text-term-muted">ENTRADA</div>
-          <div className="text-term-text text-[13px]">{fmt(p.entry)}</div>
-        </div>
-        <div>
-          <div className="text-[9px] text-term-muted">STOP</div>
-          <div className="text-term-red text-[13px]">{fmt(p.stop)}</div>
-          <div className="text-[9px] text-term-muted">{fmt(p.stop_pts)} pts</div>
-        </div>
-        <div>
-          <div className="text-[9px] text-term-muted">TP1 (1R)</div>
-          <div className="text-term-green text-[13px]">{fmt(p.tp1)}</div>
-        </div>
-        <div>
-          <div className="text-[9px] text-term-muted">TP2</div>
-          <div className="text-term-green text-[13px]">{fmt(p.tp2)}</div>
-          <div className="text-[9px] text-term-muted truncate">{p.tp2_name ?? 'sem zona seguinte'}</div>
-        </div>
+        <Price label="ENTRADA" etf={p.entry_etf} pts={p.entry} unit={p.etf} cls="text-term-text" />
+        <Price label="STOP" etf={p.stop_etf} pts={p.stop} unit={p.etf} cls="text-term-red" extra={`${fmt(p.stop_pts)} pts`} />
+        <Price label="TP1 (1R)" etf={p.tp1_etf} pts={p.tp1} unit={p.etf} cls="text-term-green" />
+        <Price label="TP2" etf={p.tp2_etf} pts={p.tp2} unit={p.etf} cls="text-term-green" extra={p.tp2_name ?? 'sem zona seguinte'} />
         <div>
           <div className="text-[9px] text-term-muted">TAMANHO</div>
           <div className="text-term-text text-[13px]">
@@ -115,8 +127,10 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
         <span className="text-term-text">Gatilho:</span> {p.trigger}
       </div>
       <div className="text-term-muted mt-0.5">
-        Edge medido: reação {pct(p.p_reaction)} vs placebo 45% (+{p.edge_vs_placebo_pp} p.p.) · expectativa {p.ev_r > 0 ? '+' : ''}
-        {p.ev_r.toFixed(2)}R por toque, antes de custos
+        {p.p_reaction != null && p.ev_r != null
+          ? `Edge medido: reação ${pct(p.p_reaction)} vs placebo 45% · ${p.ev_r > 0 ? '+' : ''}${p.ev_r.toFixed(2)}R por toque`
+          : 'Edge deste nível ainda não medido contra placebo (o terminal está a recolher a amostra).'}
+        {p.confluence.length > 0 && ` POC a ≤ k (${p.confluence.join(', ')}): o PD POC reagiu em 62% no paper.`}
       </div>
       {p.caveat && <div className="text-term-amber mt-0.5">⚠ {p.caveat}</div>}
     </div>
@@ -124,7 +138,7 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
 }
 
 function AssetPlays({ state }: { state: LiveState<PlaysResp> }) {
-  const d = state.data
+  const d = state.data && Array.isArray(state.data.plays) && 'etf' in state.data ? state.data : null
   if (!d) return <div className="text-[11px] text-term-muted p-2">{state.error ? `Sem plays: ${state.error}` : 'a calcular plays…'}</div>
   return (
     <div className="p-1">
@@ -152,9 +166,10 @@ export function PlaysDoDia({ nq, es }: { nq: LiveState<PlaysResp>; es: LiveState
         <ul className="list-disc pl-4 mt-1 space-y-0.5">
           <li>Amplitude: ln(amp) = a + 0,107·neg + 0,834·ln VIX(t−1) + 0,260·ln amp(t−1); constante recalibrada nos últimos 250 dias, smearing de Duan; seg/sex −7%.</li>
           <li>P(|r|&gt;1,5%) no NQ: logit −9,505 + 0,172·neg + 2,745·ln VIX − 0,020·|r(t−1)|. O GEX mexe pouco aqui: o VIX faz o trabalho pesado.</li>
-          <li>Níveis negociáveis: PD POC (62% de reação), ON POC (59%), PD VAH (51%). PD VAL (37,5%) e VWAP (48,5%) ficam só como informação.</li>
-          <li>Stop e TP1 em k = 0,10 × ATR14, a barreira com que o edge foi medido; em gamma negativo o stop passa a 2k e o tamanho cai para metade.</li>
-          <li>Gamma positivo: fade do 1.º toque. Gamma negativo: só quebra + reteste. Janela 9:30–11:30 ET. Risco por trade: 250 $ (1% de 25.000 $).</li>
+          <li>Entradas nos strikes de GEX do {'QQQ/SPY'}: 0DTE primeiro (Gamma Wall, Call Resistance, Put Support), depois Call/Put Wall e zero-gamma. Convertidos para NQ/ES com o rácio ao vivo; strikes a menos de k uns dos outros juntam-se numa play.</li>
+          <li>PD POC e ON POC (62% / 59% de reação no paper, placebo 45%) só sobem a nota como confluência. VAH/VAL ficam de fora.</li>
+          <li>Stop e TP1 em k = 0,10 × ATR14, a barreira com que o edge dos níveis foi medido; em gamma negativo o stop passa a 2k e o tamanho cai para metade.</li>
+          <li>Gamma positivo: fade do 1.º toque no strike. Gamma negativo: só quebra + reteste. Janela 9:30–11:30 ET. Risco por trade: 250 $ (1% de 25.000 $).</li>
           <li>O GEX não prevê direção (Sharpe ≈ 0): estas plays usam-no para tamanho e filtro, nunca como gatilho isolado.</li>
         </ul>
       </details>

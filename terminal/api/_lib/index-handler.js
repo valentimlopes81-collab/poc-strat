@@ -61,7 +61,19 @@ export function indexHandler(cfg, futuresSymbol) {
         const plays = buildPlays({
           asset: cfg.asset,
           price: fut.last,
-          gex: { total_b: L.gex_total_b, call_wall: L.call_wall, put_wall: L.put_wall, zero_gamma: L.zero_gamma, gamma_wall_0dte: L.dte0_dominant },
+          gex: {
+            total_b: L.gex_total_b,
+            ratio: core.meta.ratio,
+            etf: cfg.etf,
+            strikes: {
+              gamma_wall_0dte: core.zero_dte?.gamma_wall_qqq ?? null,
+              call_res_0dte: core.zero_dte?.call_resistance_qqq ?? null,
+              put_sup_0dte: core.zero_dte?.put_support_qqq ?? null,
+              call_wall: L.call_wall_qqq,
+              put_wall: L.put_wall_qqq,
+              zero_gamma: L.zero_gamma_qqq,
+            },
+          },
           intraday: fut.candles,
           daily: dailyBars(futDaily.candles),
           vixDaily: dailyBars(vixDaily.candles),

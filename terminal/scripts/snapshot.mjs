@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { appendLevels, appendVol, levelsRow } from './history.mjs'
+import { appendLevels, appendSessionPlays, appendVol, levelsRow } from './history.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const outDir = path.join(root, 'public/data/snap')
@@ -77,5 +77,11 @@ if (fresh['nq_vol.json']) {
   const next = appendVol(readJson(file), fresh['nq_vol.json'], now)
   fs.writeFileSync(file, JSON.stringify(next))
   console.log(`ok   history/vol.json (${Object.keys(next.days).length} days)`)
+}
+for (const f of ['plays_nq.json', 'plays_es.json']) {
+  if (!fresh[f]) continue
+  const file = path.join(historyDir, 'session_plays.json')
+  const next = appendSessionPlays(readJson(file), fresh[f], now)
+  fs.writeFileSync(file, JSON.stringify(next))
 }
 process.exit(failed === TARGETS.length ? 1 : 0)

@@ -66,24 +66,33 @@ describe('plays', () => {
     expect(s.rth.length).toBe(0)
   })
 
-  const gex = { call_wall: 27000, put_wall: 25500, zero_gamma: 26500, gamma_wall_0dte: 26010 }
+  // rácio 40: strike 650 QQQ = 26.000 NQ (o PD POC do teste), 655 = 26.200 (o preço)
+  const strikes = { gamma_wall_0dte: 650, call_res_0dte: 660, put_sup_0dte: 645, call_wall: 700, put_wall: 600, zero_gamma: 651 }
+  const gex = (total_b) => ({ total_b, ratio: 40, etf: 'QQQ', strikes })
 
-  it('positive gamma: fade the first touch, stop k, long below price', () => {
-    const r = buildPlays({ asset: 'NQ', price: 26200, gex: { ...gex, total_b: 2 }, intraday: bars, daily, vixDaily: vix, nowMs: now })
+  it('positive gamma: fade on the strike, stop k, prices in QQQ and NQ, POC as confluence', () => {
+    const r = buildPlays({ asset: 'NQ', price: 26200, gex: gex(2), intraday: bars, daily, vixDaily: vix, nowMs: now })
     expect(r.window).toBe('pre')
-    const poc = r.plays.find((p) => p.level.startsWith('PD POC'))
-    expect(poc.side).toBe('long')
-    expect(poc.type).toBe('fade 1.º toque')
-    expect(poc.stop_pts).toBeCloseTo(r.k, 0)
-    expect(poc.entry - poc.stop).toBeCloseTo(poc.tp1 - poc.entry, 1)
-    expect(poc.confluence).toContain('Gamma Wall 0DTE')
-    expect(r.plays.some((p) => p.level === 'PD VAL' || p.level === 'VWAP')).toBe(false)
+    const gw = r.plays.find((p) => p.level.startsWith('Gamma Wall 0DTE'))
+    expect(gw.entry_etf).toBe(650)
+    expect(gw.entry).toBe(26000)
+    expect(gw.side).toBe('long')
+    expect(gw.type).toBe('fade 1.º toque')
+    expect(gw.stop_pts).toBeCloseTo(r.k, 0)
+    expect(gw.stop_etf).toBeCloseTo(gw.stop / 40, 2)
+    expect(gw.confluence).toContain('PD POC')
+    expect(gw.grade).toBe('A')
+    // zero-gamma 651 (26.040) fica a menos de k da Gamma Wall: junta-se
+    expect(gw.level).toContain('Zero-gamma')
+    // Call/Put Wall estão fora da amplitude plausível: sem play
+    expect(r.plays.some((p) => p.level.includes('Call Wall') || p.level.includes('Put Wall'))).toBe(false)
+    expect(r.plays.some((p) => /VAH|VAL/.test(p.level))).toBe(false)
   })
 
   it('negative gamma: break and retest, stop 2k, half size', () => {
-    const pos = buildPlays({ asset: 'NQ', price: 26200, gex: { ...gex, total_b: 2 }, intraday: bars, daily, vixDaily: vix, nowMs: now })
-    const neg = buildPlays({ asset: 'NQ', price: 26200, gex: { ...gex, total_b: -2 }, intraday: bars, daily, vixDaily: vix, nowMs: now })
-    const p = neg.plays.find((x) => x.level.startsWith('PD POC'))
+    const pos = buildPlays({ asset: 'NQ', price: 26200, gex: gex(2), intraday: bars, daily, vixDaily: vix, nowMs: now })
+    const neg = buildPlays({ asset: 'NQ', price: 26200, gex: gex(-2), intraday: bars, daily, vixDaily: vix, nowMs: now })
+    const p = neg.plays.find((x) => x.level.startsWith('Gamma Wall 0DTE'))
     expect(p.side).toBe('short')
     expect(p.type).toBe('quebra + reteste')
     expect(p.stop_pts).toBeCloseTo(2 * neg.k, 0)

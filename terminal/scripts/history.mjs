@@ -71,3 +71,30 @@ export function appendVol(history, vol, nowMs) {
   const keep = Object.keys(days).sort().slice(-20)
   return { days: Object.fromEntries(keep.map((d) => [d, days[d]])) }
 }
+
+// Registo permanente, uma linha por sessão e ativo, com os strikes de GEX e as
+// plays tal como estavam ANTES da abertura (a última leitura até às 9:30 ET).
+// É a amostra para medir o edge dos níveis de GEX contra placebo, como o paper
+// fez para o Volume Profile. Nunca é desbastado.
+export function appendSessionPlays(history, plays, nowMs) {
+  const sessions = { ...(history?.sessions ?? {}) }
+  if (!plays?.session || !Array.isArray(plays.gex_levels) || plays.window !== 'pre') return { sessions }
+  const key = `${plays.session}|${plays.asset}`
+  sessions[key] = {
+    t: Math.floor(nowMs / 1000),
+    asset: plays.asset,
+    etf: plays.etf,
+    ratio: plays.ratio,
+    price: plays.price,
+    gex: plays.gex_total_b,
+    atr14: plays.atr14,
+    k: plays.k,
+    exp_range: plays.bias?.expected_range_pts ?? null,
+    call: plays.bias?.call ?? null,
+    p_big: plays.bias?.p_big_move ?? null,
+    levels: plays.gex_levels.map((g) => [g.key, g.etf, g.pts]),
+    pocs: plays.pocs ?? {},
+    plays: (plays.plays ?? []).map((p) => ({ level: p.level, side: p.side, type: p.type, entry_etf: p.entry_etf, entry: p.entry, stop: p.stop, tp1: p.tp1, tp2: p.tp2 })),
+  }
+  return { sessions }
+}
