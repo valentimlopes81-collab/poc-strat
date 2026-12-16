@@ -137,7 +137,7 @@ function IndexChartPanel({ def, core, econ, trades }: { def: IndexDef; core: NqC
   const tradeMarkers = useMemo(() => (trades && tf === '1d' && bars ? buildTradeMarkers(trades, bars) : undefined), [tf, bars, trades])
   const volume = useMemo(() => (bars ? volumeBars(bars) : []), [bars])
   const flowBars = useMemo<VolumeBar[]>(() => {
-    if (!bars || !flow.data) return []
+    if (!bars || !flow.data?.candles.length) return []
     const byTime = new Map(flow.data.candles.map((c) => [c.time, (c.calls_volume ?? 0) - (c.puts_volume ?? 0)]))
     return bars.map((c) => {
       const delta = byTime.get(c.time)
