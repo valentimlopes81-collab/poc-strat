@@ -59,6 +59,8 @@ export interface ZeroDte {
 export interface NqCore extends CoreBase {
   meta: {
     etf?: 'QQQ' | 'SPY'
+    /** where the option chain came from; Nasdaq is the fallback when Cboe refuses */
+    source?: 'cboe' | 'nasdaq'
     ratio: number | null
     spot_qqq_delayed: number
     spot_basis: 'futuros' | 'cboe_delayed'
@@ -87,6 +89,7 @@ export interface HeatmapData {
 
 export interface VolView {
   as_of_utc: string
+  source?: 'cboe' | 'nasdaq'
   heatmap: HeatmapData
   iv_term: IvTermData
   iv_skew: IvSkewData & { expiry: string | null }

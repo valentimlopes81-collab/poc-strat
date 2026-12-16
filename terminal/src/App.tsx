@@ -104,7 +104,7 @@ export default function App() {
       </ErrorBoundary>
 
       <footer className="mt-4 pt-2 border-t border-term-border text-[10px] text-term-muted">
-        NQ/ES Terminal · níveis e preços calculados ao vivo a cada minuto (opções QQQ e SPY via Cboe com 15 min de atraso, NQ=F e ES=F via Yahoo) · bias,
+        NQ/ES Terminal · níveis e preços calculados ao vivo a cada minuto (opções QQQ e SPY via Cboe ou Nasdaq com ~15 min de atraso, NQ=F e ES=F via Yahoo) · bias,
         scorecard e alertas são julgamento manual · poc-strat
       </footer>
     </div>

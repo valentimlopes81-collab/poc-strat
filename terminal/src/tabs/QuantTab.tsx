@@ -17,10 +17,19 @@ import { ScorecardTable } from '../components/ScorecardTable'
 import type { HistoryRow, VolDay } from '../lib/history'
 import { qqqStrikeLabel } from '../lib/levels'
 import { useJson } from '../lib/useJson'
-import { useLive } from '../lib/useLive'
+import { useLive, type LiveState } from '../lib/useLive'
 import type { CotRow, EconEvent, FomcRow, ScorecardRow } from '../types'
 
 const VOL_POLL_MS = 5 * 60_000
+const MAX_SNAPSHOT_AGE_MS = 36 * 3600_000
+
+// A fallback copy older than a trading day shows expiries that are long gone.
+function usableVol(state: LiveState<VolView>): VolView | null {
+  const d = state.data
+  if (!d) return null
+  if (state.source === 'live') return d
+  return Date.now() - Date.parse(d.as_of_utc) <= MAX_SNAPSHOT_AGE_MS ? d : null
+}
 
 type CotHistory = NonNullable<MacroData['cot']>['history']
 const ZERO = [{ value: 0, label: 'neutro' }]
@@ -30,9 +39,11 @@ const fmtContracts = (v: number) => `${v >= 0 ? '+' : ''}${Math.round(v / 1000)}
 function previousVolDay(days: Record<string, VolDay> | undefined, liveAsOf: string | undefined) {
   if (!days || !liveAsOf) return null
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(liveAsOf))
+  // only a recent day is a fair "before": a gap in the saved history would otherwise compare with weeks ago
+  const oldest = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.parse(liveAsOf) - 5 * 86_400_000))
   const key = Object.keys(days)
     .sort()
-    .filter((d) => d < today)
+    .filter((d) => d < today && d >= oldest)
     .at(-1)
   if (!key) return null
   const day = days[key]
@@ -77,8 +88,8 @@ export default function QuantTab({
   const nqVol = useLive<VolView>('/api/nq?view=vol', { fallback: '/data/snap/nq_vol.json', intervalMs: VOL_POLL_MS })
   const esVol = useLive<VolView>('/api/es?view=vol', { fallback: '/data/snap/es_vol.json', intervalMs: VOL_POLL_MS })
   const c = cot?.[0]
-  const nv = nqVol.data
-  const ev = esVol.data
+  const nv = usableVol(nqVol)
+  const ev = usableVol(esVol)
   const fmtQqq = qqqStrikeLabel(nqRatio)
   const fmtSpy = qqqStrikeLabel(esRatio)
   const x = cross.data
@@ -140,8 +151,15 @@ export default function QuantTab({
         </Panel>
       </PanelGrid>
 
+      {(!nv || !ev) && (
+        <div className="mb-3 border border-term-border bg-term-panel px-3 py-2 text-[11px] text-term-muted">
+          {!nv && <div><span className="text-term-amber font-semibold">NQ</span> · {nqVol.error ? `vol/heatmap indisponíveis agora (${nqVol.error})` : 'a carregar vol/heatmap…'}</div>}
+          {!ev && <div><span className="text-term-amber font-semibold">ES</span> · {esVol.error ? `vol/heatmap indisponíveis agora (${esVol.error})` : 'a carregar vol/heatmap…'}</div>}
+        </div>
+      )}
+
       {(nv || ev) && (
-        <PanelGrid cols={2}>
+        <PanelGrid cols={nv && ev ? 2 : 1}>
           {nv && (
             <Panel title="NQ · Depth View" src="GEX $M por ponto NQ · strike × expiração · QQQ">
               <GammaByExpiry data={nv.heatmap} />
@@ -158,14 +176,14 @@ export default function QuantTab({
       )}
 
       {(nv || ev) && (
-        <PanelGrid cols={2}>
+        <PanelGrid cols={nv && ev ? 2 : 1}>
           {nv && (
-            <Panel title="NQ · GEX Heatmap" src="strike QQQ × expiração · Cboe">
+            <Panel title="NQ · GEX Heatmap" src="strike QQQ × expiração">
               <GexHeatmap data={nv.heatmap} fmtStrike={fmtQqq} />
             </Panel>
           )}
           {ev && (
-            <Panel title="ES · GEX Heatmap" src="strike SPY × expiração · Cboe">
+            <Panel title="ES · GEX Heatmap" src="strike SPY × expiração">
               <GexHeatmap data={ev.heatmap} fmtStrike={fmtSpy} />
             </Panel>
           )}

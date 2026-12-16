@@ -132,7 +132,7 @@ export function BreakdownByStrike({ zeroDte, spot, fmtStrike }: { zeroDte: ZeroD
         </div>
       </div>
       <p className="mt-1.5 text-[10px] text-term-muted leading-snug">
-        Contratos, não posição líquida: os dados públicos (Cboe) não dizem se quem negociou comprou ou vendeu, por isso não há &quot;net customer
+        Contratos, não posição líquida: os dados públicos (Cboe/Nasdaq) não dizem se quem negociou comprou ou vendeu, por isso não há &quot;net customer
         position&quot; como nas plataformas pagas. Leitura: onde a atividade 0DTE se está a concentrar e a acelerar (barra a afastar-se do ●).
       </p>
     </div>

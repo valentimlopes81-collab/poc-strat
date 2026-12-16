@@ -64,7 +64,8 @@ export default async function handler(req, res) {
     const cache = intraday ? { sMaxAge: 60, swr: 300 } : { sMaxAge: 900, swr: 3600 }
 
     if (symbol in FLOW_ETF) {
-      const json = await fetchIntraday(FLOW_ETF[symbol])
+      // Cboe-only data with no fallback: an empty series hides the chart instead of erroring
+      const json = await fetchIntraday(FLOW_ETF[symbol]).catch(() => null)
       return sendJson(res, { symbol, tf: '5m', candles: foldOptionsFlow(json?.data) }, { sMaxAge: 60, swr: 300 })
     }
     if (!(symbol in YAHOO_SYMBOL)) return sendError(res, `symbol inválido: ${symbol}`, 400)

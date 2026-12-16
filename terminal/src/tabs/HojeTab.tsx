@@ -201,7 +201,7 @@ function GexPanel({ def, core }: { def: IndexDef; core: NqCore }) {
   const ratio = core.meta.ratio
   const fmtEtf = qqqStrikeLabel(ratio)
   return (
-    <Panel title={`${def.label} · Gamma Exposure`} src={`opções ${def.etf} ≤21d`} right={<Badge tone={l.gex_total_b >= 0 ? 'ok' : 'bad'}>{l.gex_total_b >= 0 ? 'GEX+' : 'GEX−'}</Badge>}>
+    <Panel title={`${def.label} · Gamma Exposure`} src={`opções ${def.etf} ≤21d${core.meta.source === 'nasdaq' ? ' · via Nasdaq' : ''}`} right={<Badge tone={l.gex_total_b >= 0 ? 'ok' : 'bad'}>{l.gex_total_b >= 0 ? 'GEX+' : 'GEX−'}</Badge>}>
       <StatRow label="Preço" value={`${def.label} ${fmtInt(l.price)} · ${def.etf} ${l.price_qqq?.toFixed(2)}`} />
       <StatRow label="GEX total" value={`${signed(l.gex_total_b)}B`} valueClass={l.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
       {core.zero_dte && <StatRow label="GEX só 0DTE" value={`${signed(core.zero_dte.gex_total_b)}B`} valueClass={core.zero_dte.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />}
@@ -295,6 +295,20 @@ function ZeroDteRow({ def, core }: { def: IndexDef; core: NqCore }) {
   )
 }
 
+function MissingFeeds({ feeds }: { feeds: Array<{ label: string; state: LiveState<NqCore> }> }) {
+  const missing = feeds.filter((f) => !f.state.data)
+  if (!missing.length) return null
+  return (
+    <div className="mb-3 border border-term-border bg-term-panel px-3 py-2 text-[11px] text-term-muted">
+      {missing.map((f) => (
+        <div key={f.label}>
+          <span className="text-term-amber font-semibold">{f.label}</span> · {f.state.error ? `opções indisponíveis agora (${f.state.error}) — tenta de novo a cada minuto` : 'a carregar opções…'}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function HojeTab({
   nq,
   es,
@@ -316,6 +330,7 @@ export function HojeTab({
 }) {
   const n = nq.data
   const e = es.data
+  const cols = n && e ? 2 : 1
   const vix = useLive<CandlesResp>('/api/candles?symbol=vix&tf=1d', { intervalMs: 15 * 60_000 })
   const vixSeries = useMemo(() => (vix.data?.candles ?? []).map((c) => ({ time: c.time, value: c.close })), [vix.data])
   const planRows = useMemo(() => {
@@ -352,22 +367,24 @@ export function HojeTab({
         </Panel>
       </PanelGrid>
 
+      {(!n || !e) && <MissingFeeds feeds={[{ label: 'NQ', state: nq }, { label: 'ES', state: es }]} />}
+
       <PanelGrid cols={2}>
         <IndexChartPanel def={NQ_DEF} core={n} econ={econ} trades={trades} />
         <IndexChartPanel def={ES_DEF} core={e} econ={econ} />
       </PanelGrid>
 
-      <PanelGrid cols={2}>
+      <PanelGrid cols={cols}>
         {n && <GexPanel def={NQ_DEF} core={n} />}
         {e && <GexPanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
-      <PanelGrid cols={2}>
+      <PanelGrid cols={cols}>
         {n && <BreakdownPanel def={NQ_DEF} core={n} />}
         {e && <BreakdownPanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
-      <PanelGrid cols={2}>
+      <PanelGrid cols={cols}>
         {n && <ExposurePanel def={NQ_DEF} core={n} />}
         {e && <ExposurePanel def={ES_DEF} core={e} />}
       </PanelGrid>

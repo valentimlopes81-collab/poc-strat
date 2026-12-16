@@ -137,6 +137,18 @@ def main():
     now = datetime.datetime.utcnow()
     now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    # o snapshot.mjs (caminho JS, com fallback Cboe -> Nasdaq desde 16/12) ja
+    # escreveu um nq.json mais completo nesta mesma corrida: nao o substituir
+    try:
+        with open(OUT_PATH) as f:
+            prev = json.load(f)
+        age = (now - datetime.datetime.strptime(prev["level"]["as_of_utc"], "%Y-%m-%dT%H:%M:%SZ")).total_seconds()
+        if age < 15 * 60:
+            print(f"nq.json ja e fresco (ha {age / 60:.0f} min, escrito pela API) -- nada a fazer.")
+            return
+    except (OSError, KeyError, ValueError):
+        pass
+
     print("A buscar cadeia QQQ...", file=sys.stderr)
     df, qqq_spot = fetch_qqq_chain_df()
     all_contracts = build_contracts(df, now)

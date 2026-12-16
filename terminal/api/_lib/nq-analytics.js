@@ -31,6 +31,7 @@ export const NQ_CFG = { asset: 'NQ', etf: 'QQQ', ratioMin: 30, ratioMax: 55 }
 export const ES_CFG = { asset: 'ES', etf: 'SPY', ratioMin: 8, ratioMax: 12 }
 const ZERO_DTE_BAND = 0.03
 const SURFACE_MAX_IV = 1.5
+const SURFACE_MIN_PREMIUM = 0.05
 const EXPOSURE_MAX_DTE = 21
 const DAY_YEARS = 1 / 365.25
 
@@ -350,8 +351,10 @@ export function buildVol(chain) {
   const surfaceRows = []
   for (const [expiry, g] of surfaceExpiries) {
     const byStrike = new Map()
+    // a same-day expiry's wings trade at a cent or two, where the IV is noise
+    const band = g[0].T < DAY_YEARS ? 0.03 : 0.08
     for (const r of g) {
-      if (r.oi < 30 || r.strike < spot * 0.92 || r.strike > spot * 1.08) continue
+      if (r.oi < 30 || Math.abs(r.strike / spot - 1) > band || r.mid < SURFACE_MIN_PREMIUM) continue
       const otm = r.strike <= spot ? r.cp === 'P' : r.cp === 'C'
       if (otm && r.iv < SURFACE_MAX_IV) byStrike.set(r.strike, r.iv * 100)
     }
