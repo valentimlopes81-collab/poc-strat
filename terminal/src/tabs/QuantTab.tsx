@@ -192,8 +192,8 @@ export default function QuantTab({
 
       {ev?.iv_surface && (
         <PanelGrid>
-          <Panel title="S&P · IV Surface 3D" src="SPY · strike × expiração · lado OTM · inclui 0DTE">
-            <IvSurface3D data={ev.iv_surface} />
+          <Panel title="S&P · IV Surface 3D" src="SPY→ES · strike × dias até expirar · lado OTM · inclui 0DTE">
+            <IvSurface3D data={ev.iv_surface} ratio={esRatio} />
           </Panel>
         </PanelGrid>
       )}
