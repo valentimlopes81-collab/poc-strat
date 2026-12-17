@@ -1,12 +1,12 @@
 [
   {
     "asset": "NQ",
-    "as_of_utc": "2026-12-17T13:49:00Z",
-    "price": 26925,
-    "price_ref": "QQQ 648.72 (rácio 41,50)",
-    "price_qqq": 648.72,
-    "gex_total_b": 0.83,
-    "gex_regime": "Positivo (+0,83B): amortecimento, tamanho normal",
+    "as_of_utc": "2026-12-17T14:34:00Z",
+    "price": 26980,
+    "price_ref": "QQQ 650.06 (rácio 41,50)",
+    "price_qqq": 650.06,
+    "gex_total_b": 1.12,
+    "gex_regime": "Positivo (+1,12B): amortecimento, tamanho normal",
     "dex_total_b": null,
     "call_wall": 27808,
     "call_wall_ref": "670 QQQ (~27.808 NQ)",
@@ -14,22 +14,22 @@
     "put_wall": 26148,
     "put_wall_ref": "630 QQQ (~26.148 NQ)",
     "put_wall_qqq": 630,
-    "zero_gamma": 26816,
-    "zero_gamma_ref": "646.1 QQQ (~26.816 NQ)",
-    "zero_gamma_qqq": 646.1,
-    "dte0_dominant": 26978,
-    "dte0_dominant_ref": "650 QQQ (~26.978 NQ) -- Gamma Wall = Call Resistance 0DTE; Put Support 0DTE 635 QQQ (~26.356)",
-    "vix": 22.18,
+    "zero_gamma": 26832,
+    "zero_gamma_ref": "646.5 QQQ (~26.832 NQ)",
+    "zero_gamma_qqq": 646.5,
+    "dte0_dominant": 26977,
+    "dte0_dominant_ref": "650 QQQ (~26.977 NQ) -- Gamma Wall = Call Resistance 0DTE; Put Support 0DTE 635 QQQ (~26.355)",
+    "vix": 21.99,
     "vix_change_pct": -6.7,
     "vix_reading": "Elevado/cauteloso, abaixo da média 20d (23,94)",
-    "bias": "Gamma POSITIVO (+0,83B). Amplitude esperada 758 pts (2,89%) vs mediana 20d 3,18% → bias numérica: amplitude ABAIXO da mediana. P(|r|>1,5%) 30%. Tamanho normal (stop 1k = 72 pts), fade do 1.º toque nos strikes.",
+    "bias": "Gamma POSITIVO (+1,12B). Amplitude esperada 758 pts (2,89%) vs mediana 20d 3,18% → bias numérica: amplitude ABAIXO. 9:34 ET: preço EM CIMA da Gamma Wall 650 (1.º toque RTH).",
     "note": "Macro hoje: claims/Philly Fed/housing 8:30 ET; BoE e BCE decidem taxas hoje (subidas esperadas); Micron e Nike depois do fecho. Amanhã triple witching. VIX 22,2 (−6,7%).",
     "scenarios": [
-      "SHORT fade Gamma Wall 0DTE 650 QQQ ≈ 26.978 · stop 651,74 ≈ 27.050 · TP1 648,26 ≈ 26.906 · TP2 646,1 ≈ 26.816 · 1 MNQ ($144) · confluência ON POC",
-      "LONG fade zero-gamma 646,1 QQQ ≈ 26.816 · stop 644,36 ≈ 26.744 · TP1 647,84 ≈ 26.889 · TP2 650 ≈ 26.978 · 1 MNQ ($144)",
-      "Put Support 0DTE 635 ≈ 26.356 fica fora da amplitude esperada: só se o dia abrir muito em baixo"
+      "ATIVO: SHORT fade Gamma Wall 0DTE 650 QQQ ≈ 26.977 · stop 651,74 ≈ 27.050 · TP1 648,26 ≈ 26.905 · TP2 646,5 ≈ 26.832 · 1 MNQ ($144) · só com rejeição; aceitação acima de 651,74 invalida",
+      "LONG fade zero-gamma 646,5 QQQ ≈ 26.832 · stop 644,76 ≈ 26.760 · TP1 648,24 ≈ 26.904 · TP2 650 ≈ 26.977 · 1 MNQ ($144)",
+      "Put Support 0DTE 635 ≈ 26.355 fora da amplitude esperada"
     ],
-    "confirmation": "Gatilho: 1.º toque no strike entre 9:30 e 11:30 ET (gamma positivo). Edge dos strikes ainda não medido: nunca sinal isolado."
+    "confirmation": "1.º toque RTH em 650 às 9:34 ET (overnight já tinha negociado acima, até 27.064). Fade só com rejeição; edge dos strikes ainda não medido."
   },
   {
     "asset": "ES",
