@@ -374,3 +374,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 16:34 UTC 17/12:** FALHA outra vez — Cboe 403, Nasdaq 503 (2 tentativas); /api/nq?view=plays no Vercel também 502. levels.json inalterado, sem alerta.
 
 **Check 17:34 UTC 17/12:** FALHA (3.ª seguida) — Nasdaq 503/timeout também em curl direto, Cboe 403. levels.json inalterado, sem alerta.
+
+**Check 18:34 UTC 17/12:** FALHA (4.ª seguida) — Nasdaq 503, Cboe 403. levels.json inalterado, sem alerta.
