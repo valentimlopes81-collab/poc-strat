@@ -370,3 +370,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 14:34 UTC (9:34 ET) 17/12:** NQ 26.980 · QQQ 650,06 · gamma + (GEX +1,12B) · 0DTE: Gamma Wall = Call Resistance 650 (≈26.977), Put Support 635 (≈26.355) · Call Wall 670 (≈27.808) · Put Wall 630 (≈26.147) · ZG 646,5 (≈26.832). Preço EM CIMA de 650 → gatilho do SHORT fade 650 (1.º toque RTH) ATIVO; LONG ZG 646,5 a 148 pts. ES 7.114,5 · SPY 704,5 · gamma − (−0,95B) · 707 (≈7.140) a 25 pts (~2k, sem alerta), Put Wall 695 (≈7.019). Alerta enviado (b).
 
 **Check 15:34 UTC 17/12:** FALHA — cadeia de opções indisponível (Cboe 403, Nasdaq 503) em 2 tentativas; levels.json inalterado, sem alerta.
+
+**Check 16:34 UTC 17/12:** FALHA outra vez — Cboe 403, Nasdaq 503 (2 tentativas); /api/nq?view=plays no Vercel também 502. levels.json inalterado, sem alerta.
