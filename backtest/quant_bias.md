@@ -384,3 +384,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 16:34 UTC 18/12:** QQQ 672,96, NQ ≈27.944 · gamma + (GEX +5,95B; snapshot 11:21 ET) · VIX 18,37 · 0DTE: Gamma Wall/Call Res 670, Put Support 666 (antes 664) · Call Wall 670 · Put Wall 666 (antes 664) · ZG 662,9. O preço rompeu a Call Wall 670. Janela fechada, sem plays novas. Alerta (d): mudança de strike.
 
 **Check 17:34 UTC 18/12:** QQQ 676,24, NQ ≈28.082 · gamma + (GEX +7,42B; snapshot 12:21 ET) · VIX 17,99 · 0DTE: Gamma Wall/Call Res 680 (antes 670), Put Support 666 · Call Wall 680 (antes 670) · Put Wall 640 (antes 666) · ZG 663,4. Janela fechada. Alerta (d): mudança de strikes.
+
+**Check 18:34 UTC 18/12:** QQQ 675,50, NQ ≈28.029 · gamma + (GEX +7,45B; snapshot 13:23 ET) · VIX 18,19 · 0DTE: Gamma Wall/Call Res 680, Put Support 666 · Call Wall 680 · Put Wall 640 · ZG 663,8. Strikes sem mudanças, janela fechada. Silencioso.
