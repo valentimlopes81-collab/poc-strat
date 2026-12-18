@@ -74,3 +74,11 @@ do ETF** e não o Volume Profile.
   TP1/TP2 e contratos.
 - Nunca escrever uma bias direcional a partir do GEX. A direção só sai de dados externos (macro),
   e com confiança declarada.
+
+### Formato pedido pelo utilizador (18/12)
+
+- **Abrir sempre pelo VIX:** nível, variação, comparação com a média de 20 dias e tendência dos últimos dias. Só depois o regime de GEX.
+- **Plays em valores de QQQ/SPY primeiro:** entrada, SL e TP em strike/preço do ETF, que é o que ele vê no gráfico. A conversão em pontos NQ/ES vem depois. O rácio de antes da abertura pode estar desviado ~2 QQQ×rácio, por isso o valor do ETF é o que manda.
+- **Marcar a play A+ do dia:** uma só, a de maior confluência, ou seja strike 0DTE + nível macro + POC.
+- **Dar a escada 0DTE perto do preço** (níveis de scalping da manhã de NY), não só as walls macro.
+- **1.º toque** = o primeiro regresso ao strike vindo do lado de onde o preço estava. Se a vela de abertura atravessa o strike, isso não conta como toque.
