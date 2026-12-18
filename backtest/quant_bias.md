@@ -376,3 +376,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 17:34 UTC 17/12:** FALHA (3.ª seguida) — Nasdaq 503/timeout também em curl direto, Cboe 403. levels.json inalterado, sem alerta.
 
 **Check 18:34 UTC 17/12:** FALHA (4.ª seguida) — Nasdaq 503, Cboe 403. levels.json inalterado, sem alerta.
+
+**Check 14:34 UTC 18/12:** QQQ 664,33 (RTH até agora 664,01–666,35), NQ ≈27.590 · gamma + (GEX +2,03B, 0DTE +0,93B; snapshot 9:23 ET) · 0DTE: Gamma Wall/Call Res 670 (+617M), Put Support 664 (−388M) · Call Wall 670 · Put Wall 664 · ZG 660,2. Plays: A+ short 669 a 4,7 QQQ, B long 660,12 a 4,2 QQQ, ambas > k (1,8). Sem gatilho, sem mudança de strikes. Silencioso.
