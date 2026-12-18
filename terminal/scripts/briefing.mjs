@@ -6,6 +6,7 @@
 // GEX: cálculo ao vivo; se a Nasdaq bloquear, usa o snapshot do ciclo intradiário no GitHub.
 import nq from '../api/nq.js'
 import { atr, bigMoveProb, dailyBars, expectedRange, splitSessions, volumeProfile } from '../api/_lib/plays.js'
+import { ratioFromCandles } from '../api/_lib/nq-analytics.js'
 import { nyClock } from '../api/_lib/time.js'
 import { fetchChart } from '../api/_lib/yahoo.js'
 
@@ -52,7 +53,10 @@ const [q5, n5, n1d, vix1d, gex] = await Promise.all([
 
 const sq = splitSessions(q5.candles, now)
 const sn = splitSessions(n5.candles, now)
-const ratio = n5.last / q5.last
+// o `last` do Yahoo é o fecho regular: antes da abertura usa-se a última vela (com pré-mercado)
+const qLast = q5.candles.at(-1).close
+const nLast = n5.candles.at(-1).close
+const ratio = ratioFromCandles(q5.candles, n5.candles) ?? nLast / qLast
 const hl = (bars) => (bars.length ? [Math.min(...bars.map((b) => b.low)), Math.max(...bars.map((b) => b.high))] : [null, null])
 const poc = (bars) => volumeProfile(bars)?.poc ?? null
 
@@ -78,11 +82,11 @@ const em0 = (core?.expected_moves ?? []).find((e) => e.dte === 0)
 const out = {
   as_of_ny: `${nyClock(now).date} ${String(Math.floor(nyClock(now).minutes / 60)).padStart(2, '0')}:${String(nyClock(now).minutes % 60).padStart(2, '0')} ET`,
   vix: {
-    live: r2(vix1d.last),
+    live: r2(vix1d.candles.at(-1)?.close ?? vix1d.last),
     prev_close: r2(vixPrev.at(-1)?.close),
-    change_pct: r2(100 * (vix1d.last / vixPrev.at(-1)?.close - 1)),
+    change_pct: r2(100 * ((vix1d.candles.at(-1)?.close ?? vix1d.last) / vixPrev.at(-1)?.close - 1)),
     ma20: r2(ma20),
-    vs_ma20_pct: r2(100 * (vix1d.last / ma20 - 1)),
+    vs_ma20_pct: r2(100 * ((vix1d.candles.at(-1)?.close ?? vix1d.last) / ma20 - 1)),
     last6: vixPrev.slice(-6).map((v) => `${v.date.slice(5)} ${r2(v.close)}`),
   },
   gex: gex.error
@@ -112,11 +116,11 @@ const out = {
         median20_pct: r2(er.median20),
         call: er.pct > er.median20 ? 'ACIMA da mediana 20d' : 'ABAIXO da mediana 20d',
         p_big_move_pct: r2(100 * pBig),
-        expected_range_qqq: [r2(q5.last * (1 - er.pct / 200)), r2(q5.last * (1 + er.pct / 200))],
+        expected_range_qqq: [r2(qLast * (1 - er.pct / 200)), r2(qLast * (1 + er.pct / 200))],
       }
     : null,
   qqq: {
-    price: r2(q5.last),
+    price: r2(qLast),
     ratio: r2(ratio),
     k_qqq: r2(k / ratio),
     stop_buffer_qqq: r2((0.25 * k) / ratio),
@@ -125,7 +129,7 @@ const out = {
     // overnight do QQQ tem pouco volume: vem do NQ convertido pelo rácio atual
     on: { low: r2(hl(sn.on)[0] / ratio), high: r2(hl(sn.on)[1] / ratio), poc: r2(poc(sn.on) / ratio) },
   },
-  nq: { price: n5.last, atr14: Math.round(a), k_pts: Math.round(k), point_value_mnq: 2 },
+  nq: { price: nLast, atr14: Math.round(a), k_pts: Math.round(k), point_value_mnq: 2 },
 }
 
 if (process.argv.includes('--json')) {

@@ -15,3 +15,10 @@ Protocolo: dou a bias só com informação de antes da abertura (VIX, GEX t−1,
 
 **Trades sombra (fora do plano, para medir se a regra é demasiado rígida):**
 - 02/12 · LONG fade max pain/ON POC 663 em gamma negativo (fade não permitido): toque 9:35–9:40 (mínimo 663,27), subida até 668,4 às 9:50. O utilizador não jogou, como mandava o plano. Teria dado muito.
+
+## Ao vivo (briefing das 9:15 ET)
+
+| Data | VIX (pré) | Regime GEX | Bias numérica (esp/mediana → real) | Play A+ (QQQ) | Execução do utilizador | Resultado |
+|---|---|---|---|---|---|---|
+| 17/12 | 22,18 (−6,7%) | + (+0,83B) | 2,89/3,18 ABAIXO → 4,51 ❌ | (formato antigo) SHORT fade 650 | — | bias ❌ (dia de +4%) |
+| 18/12 (quad witching) | 20,45 (+0,3%), 14% abaixo da média 20d | + (+1,55B; 0DTE +0,56B; snapshot 9:08 ET) | 2,81/3,30 ABAIXO → por avaliar | SHORT fade zona 669–670 (Gamma Wall 0DTE +550M + Call Wall + ON high) · entrada 669,00 · SL 670,45 · TP1 667,60 · TP2 666,00 (2,1R) · TP3 665,05 (2,7R) · [B] LONG fade 660,12 (ZG+0DTE 660+ON low) · SL 659,45 · TP1 664,00 (5,8R) | por preencher | por preencher |
