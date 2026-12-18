@@ -33,6 +33,9 @@ async function fetchEtfChain(etf) {
     const [json, etfChart] = await Promise.all([fetchNasdaqChain(etf), optional(fetchChart(etf, '1d', '5m'))])
     const chain = parseNasdaqChain(json)
     chain.prevClose = etfChart?.prevClose ?? null
+    // velas do ETF (com pré/pós-mercado) para alinhar o rácio com os futuros: o spot da
+    // paridade put-call da Nasdaq fica preso ao fecho e chegou a desviar ~4 QQQ antes da abertura
+    chain.etfCandles = etfChart?.candles ?? null
     if (chain.spot && chain.rows.length >= MIN_ROWS) return { chain, source: 'nasdaq' }
     throw new Error(`Cadeia ${etf} incompleta na Nasdaq`)
   } catch (err) {

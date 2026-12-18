@@ -48,3 +48,15 @@ describe('Nasdaq chain', () => {
     expect(new Date(c2.quoteTimeMs).toISOString()).toBe('2026-12-18T21:00:00.000Z')
   })
 })
+
+import { ratioFromCandles } from '../api/_lib/nq-analytics.js'
+describe('ratioFromCandles', () => {
+  it('pairs the last ETF candle with the futures candle at the same time', () => {
+    const t0 = 1_797_000_000
+    const etf = [{ time: t0, close: 660 }, { time: t0 + 300, close: 667.4 }]
+    const nq = [{ time: t0, open: 27_200, close: 27_210 }, { time: t0 + 300, open: 27_500, close: 27_520 }, { time: t0 + 600, open: 27_600, close: 27_650 }]
+    // vela das t0+300 coberta a meio: usa o fecho dessa vela do NQ (27.520), não o último preço
+    expect(ratioFromCandles(etf, nq)).toBeCloseTo(27_520 / 667.4, 6)
+    expect(ratioFromCandles(null, nq)).toBeNull()
+  })
+})

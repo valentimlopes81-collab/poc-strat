@@ -199,9 +199,21 @@ function zeroDteByStrike(contracts, spot) {
   return [...agg.values()].sort((a, b) => a.strike - b.strike)
 }
 
+// Rácio a partir de duas cotações do mesmo instante: a última vela do ETF (Yahoo, com
+// pré-mercado) e a vela dos futuros que a cobre. Preferido ao spot da cadeia de opções.
+export function ratioFromCandles(etfCandles, nqCandles, cfg = NQ_CFG) {
+  const e = etfCandles?.at(-1)
+  if (!e?.close || !nqCandles?.length) return null
+  // mesma vela de 5 min nos dois: fecho com fecho
+  const n = nqCandles.findLast((c) => c.time === e.time)
+  if (!n) return alignedRatio(e.close, (e.time + 300) * 1000, nqCandles, cfg)
+  const ratio = n.close / e.close
+  return ratio > cfg.ratioMin && ratio < cfg.ratioMax ? ratio : null
+}
+
 export function buildCore(chain, { nqCandles = null, nqLast = null, vix = null, nowMs = Date.now() } = {}, cfg = NQ_CFG) {
   const spotDelayed = chain.spot
-  const ratio = alignedRatio(spotDelayed, chain.quoteTimeMs, nqCandles, cfg)
+  const ratio = ratioFromCandles(chain.etfCandles, nqCandles, cfg) ?? alignedRatio(spotDelayed, chain.quoteTimeMs, nqCandles, cfg)
   const nqPrice = nqLast ?? (nqCandles?.length ? nqCandles[nqCandles.length - 1].close : null)
   // Where QQQ would be now given where the futures are: lets the levels stay
   // meaningful overnight, when the chain is frozen but NQ keeps trading.
