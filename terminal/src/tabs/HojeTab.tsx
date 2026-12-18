@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import type { IChartApi } from 'lightweight-charts'
 import type { CandlesResp, NqCore, PlaysResp, StrikeValue, Timeframe } from '../api'
 import { AlertsFeed } from '../components/AlertsFeed'
@@ -8,7 +8,6 @@ import { GexDepthChart } from '../components/GexDepthChart'
 import { GexProfile } from '../components/GexProfile'
 import { Badge, Panel, PanelGrid, Segmented, StatRow } from '../components/Panel'
 import { PlanoDoDia } from '../components/PlanoDoDia'
-import { NetDrift } from '../components/NetDrift'
 import { PlaysDoDia } from '../components/PlaysDoDia'
 import { PriceChart, type EconMarker, type PriceLevel, type TradeMarker } from '../components/PriceChart'
 import { VixChart } from '../components/VixChart'
@@ -19,6 +18,8 @@ import { fmtCompact } from '../lib/useJson'
 import { useLive, type LiveState } from '../lib/useLive'
 import { oneOf, usePersistentState } from '../lib/usePersistentState'
 import type { AlertRow, EconEvent, LevelRow, TradeRow } from '../types'
+
+const NetDrift = lazy(() => import('../components/NetDrift'))
 
 const TF_OPTIONS: Array<{ value: Timeframe; label: string }> = [
   { value: '5m', label: '5m' },
@@ -352,8 +353,10 @@ export function HojeTab({
         </Panel>
       </PanelGrid>
       <PanelGrid>
-        <Panel title="Net Drift (Premium) · QQQ" src="opções 0DTE OTM · premium comprado − vendido (estimativa) · ponto a cada minuto, chega com 5–10 min de atraso">
-          <NetDrift />
+        <Panel title="Fluxo de opções" src="QQQ 0DTE OTM · premium comprado − vendido (estimativa a partir de fotografias por minuto) · 5–10 min de atraso">
+          <Suspense fallback={<div className="text-term-muted text-[11px]">a carregar…</div>}>
+            <NetDrift />
+          </Suspense>
         </Panel>
       </PanelGrid>
       {planRows.length > 0 && (

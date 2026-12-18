@@ -1,118 +1,300 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
-import { createChart, LineStyle, TickMarkType, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp } from 'lightweight-charts'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { DataZoomComponent, GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 import { usePanelFullscreen } from '../lib/panelFullscreen'
-import { fmtLocalFull, fmtLocalTime } from '../lib/time'
 import { useJson } from '../lib/useJson'
+
+echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, CanvasRenderer])
 
 export type FlowPoint = { t: number; spot: number; call: number; put: number; netVol: number; callVol: number; putVol: number }
 type FlowFile = { symbol: string; expiry: string; updated_utc: string; method: string; points: FlowPoint[] }
 
-const GREEN = '#39d353'
-const RED = '#ff4d4d'
-const BLUE = '#4f8cff'
+// cores e tipografia tiradas da referência
+const BG = '#0b1730'
+const TEXT = '#e8ecf4'
+const GREEN = '#3dff3d'
+const RED = '#ff2b2b'
+const BLUE = '#2f6bff'
+const ZERO = '#3557d6'
+const FONT = "Inter, 'Helvetica Neue', Arial, sans-serif"
 
-const fmtPrem = (v: number) => {
+const money = (v: number, dec: number) => {
   const a = Math.abs(v)
   const s = v < 0 ? '-' : ''
-  if (a >= 1e6) return `${s}$${(a / 1e6).toFixed(2)}M`
-  if (a >= 1e3) return `${s}$${(a / 1e3).toFixed(2)}K`
+  if (a >= 1e6) return `${s}$${(a / 1e6).toFixed(dec)} M`
+  if (a >= 1e3) return `${s}$${(a / 1e3).toFixed(dec)} K`
   return `${s}$${a.toFixed(0)}`
 }
-const fmtVol = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}K` : v.toFixed(0))
+const axisMoney = (v: number) => {
+  const a = Math.abs(v)
+  const s = v < 0 ? '-' : ''
+  if (a >= 1e6) return `${s}$${+(a / 1e6).toFixed(2)} M`
+  if (a >= 1e3) return `${s}$${+(a / 1e3).toFixed(0)} K`
+  return `${s}$${a.toFixed(0)}`
+}
+const axisVol = (v: number) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)} K` : String(v))
+
+const etTime = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })
+const etDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' })
+const fmtExpiry = (iso: string) => etDate.format(new Date(`${iso}T17:00:00Z`))
+
+function niceAbs(v: number) {
+  const steps = [200e3, 400e3, 1e6, 2e6, 4e6, 1e7, 2e7, 4e7]
+  return steps.find((s) => s >= v) ?? Math.ceil(v / 1e7) * 1e7
+}
+
+type TipItem = { seriesName: string; value: [number, number]; color: string }
+
+function buildOption(points: FlowPoint[]): echarts.EChartsCoreOption {
+  const ts = (p: FlowPoint) => p.t * 1000
+  const lim = niceAbs(Math.max(1, ...points.map((p) => Math.max(Math.abs(p.call), Math.abs(p.put)))) * 1.05)
+  const axisLabel = { color: TEXT, fontFamily: FONT, fontSize: 11, fontWeight: 600 as const }
+  const axisName = { color: TEXT, fontFamily: FONT, fontSize: 11, fontWeight: 600 as const }
+  const noLine = { show: false }
+  const tick = 30 * 60_000
+  // eixo de valores (não de tempo) para as marcas ficarem certas às :00 e :30, a começar nas 9:30 ET
+  const first = points.length ? ts(points[0]) : 0
+  const xMin = Math.floor(first / tick) * tick
+  const xMax = points.length ? ts(points[points.length - 1]) : 0
+  const zeroLine = { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: ZERO, width: 1.2, type: 'solid' }, data: [{ yAxis: 0 }] }
+  return {
+    backgroundColor: 'transparent',
+    animation: false,
+    textStyle: { fontFamily: FONT },
+    grid: [
+      { left: 80, right: 72, top: 8, bottom: 128 },
+      { left: 80, right: 72, height: 56, bottom: 50 },
+    ],
+    xAxis: [
+      { type: 'value', gridIndex: 0, min: xMin, max: xMax, interval: tick, axisLabel: { show: false }, axisLine: noLine, axisTick: noLine, splitLine: noLine },
+      {
+        type: 'value',
+        gridIndex: 1,
+        min: xMin,
+        max: xMax,
+        interval: tick,
+        axisLine: noLine,
+        axisTick: noLine,
+        splitLine: noLine,
+        axisLabel: { ...axisLabel, formatter: (v: number) => etTime.format(v), hideOverlap: true },
+      },
+    ],
+    yAxis: [
+      {
+        type: 'value',
+        gridIndex: 0,
+        min: -lim,
+        max: lim,
+        interval: lim / 4,
+        name: 'Premium ($)',
+        nameLocation: 'middle',
+        nameGap: 62,
+        nameTextStyle: axisName,
+        axisLabel: { ...axisLabel, formatter: axisMoney },
+        axisLine: noLine,
+        axisTick: noLine,
+        splitLine: noLine,
+      },
+      {
+        type: 'value',
+        gridIndex: 0,
+        scale: true,
+        minInterval: 1,
+        position: 'right',
+        name: 'Underlying ($)',
+        nameLocation: 'middle',
+        nameGap: 52,
+        nameRotate: -90,
+        nameTextStyle: axisName,
+        axisLabel: { ...axisLabel, formatter: (v: number) => `$${Math.round(v)}` },
+        axisLine: noLine,
+        axisTick: noLine,
+        splitLine: noLine,
+      },
+      {
+        type: 'value',
+        gridIndex: 1,
+        splitNumber: 2,
+        name: 'Volume',
+        nameLocation: 'middle',
+        nameGap: 62,
+        nameTextStyle: axisName,
+        axisLabel: { ...axisLabel, formatter: axisVol },
+        axisLine: noLine,
+        axisTick: noLine,
+        splitLine: noLine,
+      },
+    ],
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#101e3d',
+      borderColor: '#2a3d6b',
+      textStyle: { color: TEXT, fontFamily: FONT, fontSize: 11 },
+      axisPointer: { type: 'line', lineStyle: { color: '#8a96b3', width: 1 } },
+      formatter: (items: TipItem[]) => {
+        if (!items.length) return ''
+        const rows = items.map((i) => {
+          const v = i.value[1]
+          const txt = i.seriesName === 'QQQ' ? `$${v.toFixed(2)}` : i.seriesName === 'Volume' ? axisVol(Math.round(v)) : money(v, 2)
+          return `<span style="color:${i.color}">●</span> ${i.seriesName}: <b>${txt}</b>`
+        })
+        return `${etTime.format(items[0].value[0])} ET<br/>${rows.join('<br/>')}`
+      },
+    },
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1] },
+      {
+        type: 'slider',
+        xAxisIndex: [0, 1],
+        bottom: 6,
+        height: 20,
+        left: 52,
+        right: 60,
+        borderColor: 'transparent',
+        backgroundColor: '#1a2233',
+        fillerColor: 'rgba(47,107,255,0.18)',
+        dataBackground: { lineStyle: { color: '#3f5fa8', width: 1 }, areaStyle: { color: 'rgba(47,107,255,0.35)' } },
+        selectedDataBackground: { lineStyle: { color: BLUE, width: 1 }, areaStyle: { color: 'rgba(47,107,255,0.55)' } },
+        handleIcon: 'path://M0,0 h6 v24 h-6 Z',
+        handleSize: '120%',
+        handleStyle: { color: '#ffffff', borderColor: '#ffffff' },
+        moveHandleSize: 0,
+        showDetail: false,
+        brushSelect: false,
+      },
+    ],
+    series: [
+      {
+        name: 'Calls',
+        type: 'line',
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        showSymbol: false,
+        lineStyle: { color: GREEN, width: 1.6 },
+        itemStyle: { color: GREEN },
+        data: points.map((p) => [ts(p), p.call]),
+        markLine: zeroLine,
+        z: 3,
+      },
+      {
+        name: 'Puts',
+        type: 'line',
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        showSymbol: false,
+        lineStyle: { color: RED, width: 1.6 },
+        itemStyle: { color: RED },
+        data: points.map((p) => [ts(p), p.put]),
+        z: 3,
+      },
+      {
+        name: 'QQQ',
+        type: 'line',
+        xAxisIndex: 0,
+        yAxisIndex: 1,
+        showSymbol: false,
+        lineStyle: { color: BLUE, width: 1.6 },
+        itemStyle: { color: BLUE },
+        data: points.map((p) => [ts(p), p.spot]),
+        z: 4,
+      },
+      {
+        name: 'Volume',
+        type: 'line',
+        xAxisIndex: 1,
+        yAxisIndex: 2,
+        showSymbol: false,
+        lineStyle: { color: RED, width: 1.4 },
+        itemStyle: { color: RED },
+        areaStyle: { color: 'rgba(150,12,12,0.85)', origin: 0 },
+        data: points.map((p) => [ts(p), p.netVol]),
+        markLine: zeroLine,
+      },
+    ],
+  }
+}
 
 function DriftChart({ points }: { points: FlowPoint[] }) {
   const isFull = usePanelFullscreen()
   const ref = useRef<HTMLDivElement>(null)
-  const chartRef = useRef<IChartApi | null>(null)
-  const series = useRef<{ call: ISeriesApi<'Line'>; put: ISeriesApi<'Line'>; spot: ISeriesApi<'Line'>; vol: ISeriesApi<'Baseline'> } | null>(null)
+  const chart = useRef<echarts.ECharts | null>(null)
+  const option = useMemo(() => buildOption(points), [points])
 
-  // layout effect: teardown must run before React detaches the node (see VixChart)
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!ref.current) return
-    const chart = createChart(ref.current, {
-      layout: { background: { color: '#0a0a0a' }, textColor: '#7a7a7a', fontFamily: "'IBM Plex Mono', ui-monospace, monospace", fontSize: 10, attributionLogo: false },
-      grid: { vertLines: { color: '#141414' }, horzLines: { color: '#1a1a1a' } },
-      leftPriceScale: { visible: true, borderColor: '#242424', scaleMargins: { top: 0.05, bottom: 0.3 } },
-      rightPriceScale: { visible: true, borderColor: '#242424', scaleMargins: { top: 0.05, bottom: 0.3 } },
-      localization: { timeFormatter: (t: Time) => fmtLocalFull(Number(t)) },
-      timeScale: {
-        borderColor: '#242424',
-        timeVisible: true,
-        secondsVisible: false,
-        tickMarkFormatter: (t: Time, type: TickMarkType) => (type <= TickMarkType.DayOfMonth ? '' : fmtLocalTime(Number(t))),
-      },
-      crosshair: {
-        vertLine: { color: '#7a7a7a', width: 1, style: LineStyle.Solid, labelBackgroundColor: '#3a3a3a' },
-        horzLine: { color: '#7a7a7a', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#3a3a3a' },
-      },
-      autoSize: true,
-    })
-    const prem = { priceScaleId: 'left', lineWidth: 2 as const, priceLineVisible: false, priceFormat: { type: 'custom' as const, formatter: fmtPrem, minMove: 1 } }
-    const call = chart.addLineSeries({ ...prem, color: GREEN, title: 'Calls' })
-    const put = chart.addLineSeries({ ...prem, color: RED, title: 'Puts' })
-    call.createPriceLine({ price: 0, color: '#3a5a9a', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' })
-    const spot = chart.addLineSeries({ priceScaleId: 'right', color: BLUE, lineWidth: 2, priceLineVisible: false, title: 'QQQ' })
-    const vol = chart.addBaselineSeries({
-      priceScaleId: 'vol',
-      baseValue: { type: 'price', price: 0 },
-      topLineColor: GREEN,
-      topFillColor1: '#39d35366',
-      topFillColor2: '#39d35322',
-      bottomLineColor: RED,
-      bottomFillColor1: '#ff4d4d22',
-      bottomFillColor2: '#ff4d4d66',
-      lineWidth: 1,
-      priceLineVisible: false,
-      priceFormat: { type: 'custom', formatter: fmtVol, minMove: 1 },
-    })
-    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.76, bottom: 0.02 }, visible: false })
-    chartRef.current = chart
-    series.current = { call, put, spot, vol }
-    return () => chart.remove()
+    const c = echarts.init(ref.current, undefined, { renderer: 'canvas' })
+    chart.current = c
+    const ro = new ResizeObserver(() => c.resize())
+    ro.observe(ref.current)
+    return () => {
+      ro.disconnect()
+      c.dispose()
+      chart.current = null
+    }
   }, [])
 
   useEffect(() => {
-    const s = series.current
-    if (!s || !points.length) return
-    const at = (p: FlowPoint) => p.t as UTCTimestamp
-    s.call.setData(points.map((p) => ({ time: at(p), value: p.call })))
-    s.put.setData(points.map((p) => ({ time: at(p), value: p.put })))
-    s.spot.setData(points.map((p) => ({ time: at(p), value: p.spot })))
-    s.vol.setData(points.map((p) => ({ time: at(p), value: p.netVol })))
-    chartRef.current?.timeScale().fitContent()
-  }, [points])
+    // series replaced, zoom kept: new points don't reset what the viewer selected
+    chart.current?.setOption(option, { replaceMerge: ['series'] })
+  }, [option])
 
-  return <div ref={ref} className="w-full" style={{ height: isFull ? '70vh' : 340 }} />
+  return <div ref={ref} className="w-full" style={{ height: isFull ? '72vh' : 420 }} />
 }
 
-function DriftDay({ file }: { file: string }) {
-  const state = useJson<FlowFile>(file)
-  if (state.status === 'loading') return <div className="text-term-muted text-[11px]">a carregar…</div>
-  if (state.status === 'error') return <div className="text-term-muted text-[11px]">Sem dados de fluxo para hoje.</div>
-  const f = state.data
-  const last = f.points.at(-1)
-  if (!last) return <div className="text-term-muted text-[11px]">Linha de base guardada; o primeiro ponto chega no próximo minuto.</div>
-  const ageMin = Math.round((Date.now() - Date.parse(f.updated_utc)) / 60_000)
+const PILL = {
+  dark: 'bg-[#1b2740] text-[#e8ecf4] border-[#2a3a5c]',
+  green: 'bg-[#1f8f3a] text-white border-[#27a847]',
+  blue: 'bg-[#13265a] text-[#cfe0ff] border-[#2f6bff]',
+}
+const Pill = ({ children, tone }: { children: ReactNode; tone: keyof typeof PILL }) => (
+  <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-[12px] font-semibold ${PILL[tone]}`}>{children}</span>
+)
+
+function DriftView({ file }: { file: FlowFile }) {
+  const last = file.points.at(-1)
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] mb-1">
-        <span style={{ color: GREEN }}>● Calls ({fmtPrem(last.call)})</span>
-        <span style={{ color: RED }}>● Puts ({fmtPrem(last.put)})</span>
-        <span style={{ color: BLUE }}>● {f.symbol} (${last.spot.toFixed(2)})</span>
-        <span className="text-term-muted">volume líquido {fmtVol(last.netVol)} · expiração {f.expiry} · OTM</span>
-        {ageMin > 10 && <span className="text-term-amber">atualizado há {ageMin} min</span>}
+    <div className="rounded-md" style={{ background: `linear-gradient(180deg, #0e1d3c 0%, ${BG} 55%, #08122a 100%)`, fontFamily: FONT, color: TEXT }}>
+      <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
+        <Pill tone="dark">{file.symbol} ▾</Pill>
+        <Pill tone="green">📅 {fmtExpiry(file.expiry)}</Pill>
+        <Pill tone="blue">🔒 OTM</Pill>
       </div>
-      <DriftChart points={f.points} />
-      <div className="mt-1 text-[10px] text-term-muted">
-        Estimativa: o volume negociado entre fotografias (a cada minuto) é valorizado ao último preço e marcado como compra ou venda conforme esteja perto do ask ou do bid. Não é fita negócio a negócio. Em baixo: volume líquido (calls compradas − puts compradas).
-      </div>
+      <div className="pt-1 text-center text-[14px] font-bold">Net Drift (Premium) - {file.symbol}</div>
+      {last ? (
+        <>
+          <div className="flex flex-wrap justify-center gap-x-4 pb-1 text-[12px] font-semibold">
+            <span>
+              <span style={{ color: GREEN }}>●</span> Calls ({money(last.call, 2)})
+            </span>
+            <span>
+              <span style={{ color: RED }}>●</span> Puts ({money(last.put, 2)})
+            </span>
+            <span>
+              <span style={{ color: BLUE }}>●</span> {file.symbol} (${last.spot.toFixed(2)})
+            </span>
+          </div>
+          <DriftChart points={file.points} />
+        </>
+      ) : (
+        <div className="py-16 text-center text-[12px] opacity-70">Linha de base guardada; o primeiro ponto chega no próximo minuto.</div>
+      )}
     </div>
   )
 }
 
-export function NetDrift({ symbol = 'qqq' }: { symbol?: string }) {
+function DriftDay({ path }: { path: string }) {
+  const state = useJson<FlowFile>(path)
+  if (state.status === 'loading') return <div className="text-term-muted text-[11px]">a carregar…</div>
+  if (state.status === 'error') return <div className="text-term-muted text-[11px]">Sem dados de fluxo para hoje.</div>
+  return <DriftView file={state.data} />
+}
+
+export default function NetDrift({ symbol = 'qqq' }: { symbol?: string }) {
   const latest = useJson<{ file: string; day: string }>(`/data/flow/${symbol}_latest.json`)
   if (latest.status === 'loading') return <div className="text-term-muted text-[11px]">a carregar…</div>
   if (latest.status === 'error') return <div className="text-term-muted text-[11px]">O fluxo começa a ser gravado na próxima sessão (9:29 ET).</div>
-  return <DriftDay file={latest.data.file} />
+  return <DriftDay path={latest.data.file} />
 }
