@@ -17,9 +17,9 @@ const HEADERS = {
 const WINDOW_DAYS = 50
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 
-export async function fetchNasdaqChain(symbol, nowMs = Date.now()) {
+export async function fetchNasdaqChain(symbol, nowMs = Date.now(), windowDays = WINDOW_DAYS) {
   const from = nyDateStr(nowMs)
-  const to = nyDateStr(nowMs + WINDOW_DAYS * 86_400_000)
+  const to = nyDateStr(nowMs + windowDays * 86_400_000)
   const url = `https://api.nasdaq.com/api/quote/${symbol}/option-chain?assetclass=etf&limit=6000&money=all&fromdate=${from}&todate=${to}`
   try {
     return await getJson(url, { timeoutMs: 12000, headers: HEADERS })
@@ -89,21 +89,10 @@ function parityUnderlying(quotes, T, fallback) {
   return best && Math.abs(best.s / fallback - 1) < 0.02 ? best.s : fallback
 }
 
-/** Nasdaq JSON -> the same shape as cboe.parseChain. */
-export function parseNasdaqChain(json, nowMs = Date.now()) {
-  const data = json?.data ?? {}
-  const parsed = parseLastTrade(data.lastTrade)
-  const { spot: lastTrade } = parsed
-  // de madrugada a Nasdaq já mostra a data do dia seguinte sem hora ("AS OF DEC 18"), e o
-  // fecho assumido (16:00 ET) cai no futuro: recua para o fecho do dia útil anterior
-  let timeMs = parsed.timeMs
-  while (timeMs != null && timeMs > nowMs) {
-    timeMs -= 86_400_000
-    while ([0, 6].includes(new Date(timeMs - 5 * 3_600_000).getUTCDay())) timeMs -= 86_400_000
-  }
-  const today = nyDateStr(nowMs)
+/** The chain's rows grouped by expiry: [{ expiry, T, quotes: [{ strike, call, put }] }]. */
+export function nasdaqGroups(json, nowMs = Date.now()) {
   const groups = []
-  for (const row of data.table?.rows ?? []) {
+  for (const row of json?.data?.table?.rows ?? []) {
     if (row.expirygroup) {
       const expiry = groupDate(row.expirygroup)
       groups.push({ expiry, T: expiry ? (expiryCloseUtcMs(expiry) - nowMs) / YEAR_MS : 0, quotes: [] })
@@ -118,6 +107,23 @@ export function parseNasdaqChain(json, nowMs = Date.now()) {
       put: { bid: num(row.p_Bid), ask: num(row.p_Ask), last: num(row.p_Last), oi: num(row.p_Openinterest), volume: num(row.p_Volume) },
     })
   }
+  return groups
+}
+
+/** Nasdaq JSON -> the same shape as cboe.parseChain. */
+export function parseNasdaqChain(json, nowMs = Date.now()) {
+  const data = json?.data ?? {}
+  const parsed = parseLastTrade(data.lastTrade)
+  const { spot: lastTrade } = parsed
+  // de madrugada a Nasdaq já mostra a data do dia seguinte sem hora ("AS OF DEC 18"), e o
+  // fecho assumido (16:00 ET) cai no futuro: recua para o fecho do dia útil anterior
+  let timeMs = parsed.timeMs
+  while (timeMs != null && timeMs > nowMs) {
+    timeMs -= 86_400_000
+    while ([0, 6].includes(new Date(timeMs - 5 * 3_600_000).getUTCDay())) timeMs -= 86_400_000
+  }
+  const today = nyDateStr(nowMs)
+  const groups = nasdaqGroups(json, nowMs)
 
   const contracts = []
   let spot = null

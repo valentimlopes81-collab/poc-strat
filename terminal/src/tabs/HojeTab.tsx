@@ -8,6 +8,7 @@ import { GexDepthChart } from '../components/GexDepthChart'
 import { GexProfile } from '../components/GexProfile'
 import { Badge, Panel, PanelGrid, Segmented, StatRow } from '../components/Panel'
 import { PlanoDoDia } from '../components/PlanoDoDia'
+import { NetDrift } from '../components/NetDrift'
 import { PlaysDoDia } from '../components/PlaysDoDia'
 import { PriceChart, type EconMarker, type PriceLevel, type TradeMarker } from '../components/PriceChart'
 import { VixChart } from '../components/VixChart'
@@ -348,6 +349,11 @@ export function HojeTab({
       <PanelGrid>
         <Panel title="Plays do Dia" src="setups numéricos do paper · entrada / stop / alvos / tamanho · atualiza a cada minuto · nunca sinal isolado">
           <PlaysDoDia nq={nqPlays} es={esPlays} />
+        </Panel>
+      </PanelGrid>
+      <PanelGrid>
+        <Panel title="Net Drift (Premium) · QQQ" src="opções 0DTE OTM · premium comprado − vendido (estimativa) · ponto a cada minuto, chega com 5–10 min de atraso">
+          <NetDrift />
         </Panel>
       </PanelGrid>
       {planRows.length > 0 && (
