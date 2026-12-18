@@ -23,6 +23,14 @@ async function getJson<T>(url: string): Promise<T> {
   return body as T
 }
 
+/** when the saved copy was produced, if the payload says so (as_of_utc / generated_at / meta.as_of_utc) */
+function savedAt(data: unknown): number | null {
+  const d = data as { as_of_utc?: string; generated_at?: string; meta?: { as_of_utc?: string } } | null
+  const iso = d?.as_of_utc ?? d?.generated_at ?? d?.meta?.as_of_utc
+  const t = iso ? Date.parse(iso) : NaN
+  return Number.isFinite(t) && t <= Date.now() ? t : null
+}
+
 const EMPTY = { data: null, source: null, fetchedAt: null, error: null }
 
 /** state tagged with the url it belongs to, so a url change shows empty at once instead of the previous feed */
@@ -31,7 +39,8 @@ type Keyed<T> = LiveState<T> & { url: string | null }
 /**
  * Polls a live endpoint. Pauses while the tab is hidden and refreshes as soon
  * as it becomes visible again. A failed poll keeps the last good data on
- * screen; the snapshot is only used when nothing live has loaded yet.
+ * screen; the snapshot is only used when nothing live has loaded yet, and is
+ * re-read on every failed poll so a newer saved copy replaces an older one.
  */
 export function useLive<T>(url: string | null, { fallback, intervalMs = 60_000 }: Options = {}): LiveState<T> {
   const [state, setState] = useState<Keyed<T>>({ ...EMPTY, url })
@@ -42,7 +51,6 @@ export function useLive<T>(url: string | null, { fallback, intervalMs = 60_000 }
     if (!url) return
     let cancelled = false
     let hasLive = false
-    let triedFallback = false
 
     const tick = async () => {
       try {
@@ -54,11 +62,20 @@ export function useLive<T>(url: string | null, { fallback, intervalMs = 60_000 }
       } catch (err) {
         if (cancelled) return
         const error = err instanceof Error ? err.message : String(err)
-        if (!hasLive && fallback && !triedFallback) {
-          triedFallback = true
+        // sem dados ao vivo: volta a ler a cópia guardada a cada tentativa, porque o job
+        // intradiário do GitHub reescreve-a durante a sessão (não fica presa à 1.ª leitura)
+        if (!hasLive && fallback) {
           try {
             const data = await fetchData<T>(fallback)
-            if (!cancelled && !hasLive) setState({ url, data, source: 'snapshot', fetchedAt: Date.now(), error })
+            if (!cancelled && !hasLive)
+              setState((s) => ({
+                url,
+                data,
+                source: 'snapshot',
+                // a idade mostrada é a da cópia, não a da leitura (senão parecia sempre fresca)
+                fetchedAt: savedAt(data) ?? (s.url === url && s.source === 'snapshot' ? s.fetchedAt : Date.now()),
+                error,
+              }))
             return
           } catch {
             // no snapshot either: fall through and surface the API error

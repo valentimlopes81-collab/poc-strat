@@ -36,4 +36,15 @@ describe('Nasdaq chain', () => {
     expect(c635).toMatchObject({ oi: 5000, volume: 1200, expiry: '2026-12-23', dte: 7 })
     expect(chain.contracts.find((r) => r.strike === 635 && r.cp === 'P').volume).toBe(0)
   })
+
+  it('never dates the quote in the future: an undated overnight "AS OF" falls back to the previous close', () => {
+    // sexta 18/12 às 06:30 UTC a Nasdaq já mostra "DEC 18" sem hora -> fecho de quinta 17/12 16:00 ET
+    const now = Date.UTC(2026, 11, 18, 6, 30)
+    const chain = parseNasdaqChain({ data: { lastTrade: 'LAST TRADE: $664.85 (AS OF DEC 18, 2026)', table: { rows: [] } } }, now)
+    expect(new Date(chain.quoteTimeMs).toISOString()).toBe('2026-12-17T21:00:00.000Z')
+    // segunda de madrugada salta o fim de semana -> sexta
+    const mon = Date.UTC(2026, 11, 21, 6, 30)
+    const c2 = parseNasdaqChain({ data: { lastTrade: 'LAST TRADE: $664.85 (AS OF DEC 21, 2026)', table: { rows: [] } } }, mon)
+    expect(new Date(c2.quoteTimeMs).toISOString()).toBe('2026-12-18T21:00:00.000Z')
+  })
 })

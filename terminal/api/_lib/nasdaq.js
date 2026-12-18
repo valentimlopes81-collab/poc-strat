@@ -92,7 +92,15 @@ function parityUnderlying(quotes, T, fallback) {
 /** Nasdaq JSON -> the same shape as cboe.parseChain. */
 export function parseNasdaqChain(json, nowMs = Date.now()) {
   const data = json?.data ?? {}
-  const { spot: lastTrade, timeMs } = parseLastTrade(data.lastTrade)
+  const parsed = parseLastTrade(data.lastTrade)
+  const { spot: lastTrade } = parsed
+  // de madrugada a Nasdaq já mostra a data do dia seguinte sem hora ("AS OF DEC 18"), e o
+  // fecho assumido (16:00 ET) cai no futuro: recua para o fecho do dia útil anterior
+  let timeMs = parsed.timeMs
+  while (timeMs != null && timeMs > nowMs) {
+    timeMs -= 86_400_000
+    while ([0, 6].includes(new Date(timeMs - 5 * 3_600_000).getUTCDay())) timeMs -= 86_400_000
+  }
   const today = nyDateStr(nowMs)
   const groups = []
   for (const row of data.table?.rows ?? []) {

@@ -1,0 +1,83 @@
+name: Terminal intraday loop
+
+# Desde 17/12 a Nasdaq (fonte da cadeia de opções) bloqueia os IPs do Vercel e das
+# sessões cloud, mas ainda responde aos runners do GitHub. Este job corre em ciclo
+# durante a sessão americana e guarda o snapshot a cada 15 min; o terminal lê-o do
+# raw.githubusercontent quando o cálculo ao vivo falha (sem precisar de deploy).
+#
+# Os crons agendados do GitHub são muitas vezes descartados, por isso o job não
+# depende deles: cada execução dura até ~5h30 e, no fim, se a sessão ainda não
+# acabou, volta a lançar-se a si própria (workflow_dispatch com o GITHUB_TOKEN é
+# das poucas coisas que o token pode disparar). Os crons abaixo são só arranque e
+# rede de segurança; a concorrência garante que só há um ciclo de cada vez.
+#
+# 15 min (não menos): cada commit de dados conta como deployment no Vercel.
+
+on:
+  schedule:
+    - cron: "41 11 * * 1-5" # arranque (6:41 ET no inverno, 7:41 no verão)
+    - cron: "23 13 * * 1-5" # rede de segurança
+    - cron: "53 16 * * 1-5" # rede de segurança
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: terminal-intraday-loop
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Snapshot every 15 min during the US session
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          started=$(date +%s)
+          et_hhmm() { TZ=America/New_York date +%H%M; }
+          et_dow() { TZ=America/New_York date +%u; }
+          # 7:30–16:15 ET, dias úteis; para a tempo de deixar margem ao timeout
+          while :; do
+            now=$(et_hhmm); dow=$(et_dow)
+            if [ "$dow" -gt 5 ] || [ "$((10#$now))" -ge 1615 ]; then echo "sessão terminada ($now ET)"; break; fi
+            if [ $(( $(date +%s) - started )) -gt $((325 * 60)) ]; then echo "perto do limite de tempo"; break; fi
+            if [ "$((10#$now))" -ge 730 ]; then
+              git fetch -q origin "$BRANCH" && git reset -q --hard "origin/$BRANCH"
+              (cd terminal && node scripts/snapshot.mjs) || echo "snapshot com falhas (mantém as cópias anteriores)"
+              git add terminal/public/data
+              if ! git diff --cached --quiet; then
+                git commit -q -m "chore: intraday terminal snapshot [skip ci]"
+                for i in 1 2 3 4; do
+                  git push -q origin "HEAD:$BRANCH" && break
+                  sleep $((i * 5))
+                  git fetch -q origin "$BRANCH" && git rebase -q "origin/$BRANCH" || { git rebase --abort; git reset -q --hard "origin/$BRANCH"; break; }
+                done
+              fi
+            fi
+            sleep 900
+          done
+
+      - name: Relaunch if the session is still running
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(TZ=America/New_York date +%H%M); dow=$(TZ=America/New_York date +%u)
+          if [ "$dow" -le 5 ] && [ "$((10#$now))" -lt 1600 ]; then
+            gh workflow run terminal-intraday-loop.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY"
+            echo "relançado ($now ET)"
+          fi

@@ -140,14 +140,22 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
 function AssetPlays({ state }: { state: LiveState<PlaysResp> }) {
   const d = state.data && Array.isArray(state.data.plays) && 'etf' in state.data ? state.data : null
   if (!d) return <div className="text-[11px] text-term-muted p-2">{state.error ? `Sem plays: ${state.error}` : 'a calcular plays…'}</div>
+  const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(d.as_of_utc)) / 60_000))
+  const stale = state.source === 'snapshot' || ageMin > 20
   return (
     <div className="p-1">
+      {stale && (
+        <div className="mb-1.5 border border-term-amber/60 bg-term-amber/10 text-term-amber text-[10px] px-2 py-1">
+          ⚠ Cópia de {new Date(d.as_of_utc).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (há {ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}) — o cálculo ao vivo está indisponível. Preço e distâncias
+          são dessa hora: confirma o preço no gráfico antes de usar.
+        </div>
+      )}
       <BiasBox d={d} />
       <div className="mt-2 flex flex-col gap-1.5">
         {d.plays.length ? d.plays.map((p) => <PlayCard key={p.id} p={p} maxRisk={d.risk_usd} />) : <div className="text-[11px] text-term-muted">Sem níveis negociáveis perto do preço.</div>}
       </div>
       <div className="mt-1 text-[9px] text-term-muted">
-        calculado {new Date(d.as_of_utc).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · fonte opções {d.source}
+        calculado {new Date(d.as_of_utc).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · fonte opções {d.source}
         {state.source === 'snapshot' && ' · cópia guardada (API indisponível)'}
       </div>
     </div>
