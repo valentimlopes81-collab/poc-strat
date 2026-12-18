@@ -382,3 +382,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 15:34 UTC 18/12:** QQQ 667,71 (RTH 663,34–670,33), NQ ≈27.600 · gamma + (GEX +3,95B; snapshot 10:24 ET) · 0DTE: Gamma Wall/Call Res 670, Put Support 664 · Call Wall 670 · Put Wall 664 · ZG 661,7 (antes 660,2). Gatilho: toque no strike 670 às 10:30 ET (670,33) seguido de rejeição. É o 2.º toque da zona A+ 669–670 (o 1.º foi às 9:50), por isso não é entrada nova. Long 664 a 3,7 QQQ, ainda válido. Alerta enviado (b).
 
 **Check 16:34 UTC 18/12:** QQQ 672,96, NQ ≈27.944 · gamma + (GEX +5,95B; snapshot 11:21 ET) · VIX 18,37 · 0DTE: Gamma Wall/Call Res 670, Put Support 666 (antes 664) · Call Wall 670 · Put Wall 666 (antes 664) · ZG 662,9. O preço rompeu a Call Wall 670. Janela fechada, sem plays novas. Alerta (d): mudança de strike.
+
+**Check 17:34 UTC 18/12:** QQQ 676,24, NQ ≈28.082 · gamma + (GEX +7,42B; snapshot 12:21 ET) · VIX 17,99 · 0DTE: Gamma Wall/Call Res 680 (antes 670), Put Support 666 · Call Wall 680 (antes 670) · Put Wall 640 (antes 666) · ZG 663,4. Janela fechada. Alerta (d): mudança de strikes.
