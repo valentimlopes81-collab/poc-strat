@@ -6,5 +6,11 @@ Protocolo: dou a bias só com informação de antes da abertura (VIX, GEX t−1,
 |---|---|---|---|---|---|---|
 | 30/11 | 23,74 (−0,3%), a cair desde 25/11 | + (+0,99B) | 2,69/3,76 ABAIXO → 1,75 ✅ | LONG fade 655 · SL 652,35 · TP1 657,06–657,19 · TP2 657,65 | Entrada 655,33, saída 657,06 | ✅ +1,73 QQQ (≈ +71 pts NQ, ~0,6R) |
 | 01/12 | 21,13 (−3,8%), 5.ª queda seguida | + (+2,14B no fecho de 30/11; GEX da manhã falhou) | 2,29/3,76 ABAIXO → 2,11 ✅ | LONG fade zona 660 · SL 657,51 · TP1 661,13 · TP2 662,49 | Toque ~9:40 ET, mínimo ~659,9 (MAE ~0,1–0,35), subida até 666,5 | ✅ TP1 e TP2 batidos. Com stop curto (660,25 / SL 658,75) e alvos na escada (664,44 / 666,10) dava ~2,8–3,9R |
+| 02/12 | 19,38 (+0,6%), parou de cair | − (−214M; 0DTE −226M) | 2,40/3,76 ABAIXO → 1,17 ✅ | SHORT quebra+reteste PS 0DTE 665 · gatilho ≤662,52 (fecho 5m 10:20 = 662,31 ✅) · SL 665,62 · TP1 663,48–663,00 · TP2 661,88 | Entrada ~10:40 perto de 665 (máximo do reteste ~664,9, faltou ~0,1 ao nível), TP1, resto em BE | ✅ TP1 + BE. O BE salvou o resto: o SL 665,62 teria sido batido às 10:55 (máximo 665,90). MAE ≈ 0 |
 
 **Nota 01/12, pedido do utilizador:** o SL de 1k com TP de 1R dá RR baixo. É uma definição estatística do paper, não uma execução de scalping. Proposta: SL estrutural para lá da zona + 0,25k, com teto em k; TPs nos níveis seguintes da escada; só entrar com RR ≥ 2 até ao TP2. Registar o MAE de cada trade para testar se o stop curto sobrevive.
+
+**Execução a partir de 02/12:** stop curto (nível + 0,25k), TPs na escada, RR ≥ 2 até ao TP2. Mover para BE depois do TP1.
+
+**Trades sombra (fora do plano, para medir se a regra é demasiado rígida):**
+- 02/12 · LONG fade max pain/ON POC 663 em gamma negativo (fade não permitido): toque 9:35–9:40 (mínimo 663,27), subida até 668,4 às 9:50. O utilizador não jogou, como mandava o plano. Teria dado muito.
