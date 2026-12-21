@@ -386,3 +386,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 17:34 UTC 18/12:** QQQ 676,24, NQ ≈28.082 · gamma + (GEX +7,42B; snapshot 12:21 ET) · VIX 17,99 · 0DTE: Gamma Wall/Call Res 680 (antes 670), Put Support 666 · Call Wall 680 (antes 670) · Put Wall 640 (antes 666) · ZG 663,4. Janela fechada. Alerta (d): mudança de strikes.
 
 **Check 18:34 UTC 18/12:** QQQ 675,50, NQ ≈28.029 · gamma + (GEX +7,45B; snapshot 13:23 ET) · VIX 18,19 · 0DTE: Gamma Wall/Call Res 680, Put Support 666 · Call Wall 680 · Put Wall 640 · ZG 663,8. Strikes sem mudanças, janela fechada. Silencioso.
+
+**Check 14:34 UTC 21/12:** QQQ 679,92 (RTH 678,45–681,60), NQ ≈28.265 · gamma + (GEX +2,25B; snapshot 8:30 ET, ainda sem o loop intradiário porque os crons do GitHub falharam hoje e relancei-o às 14:34 UTC) · 0DTE: Call Res 680, Put Sup / Gamma Wall 674 · Call Wall 680 · Put Wall 674 · ZG 671,5. A+ short 680 ANULADA: a vela de abertura atravessou (681,15) e o máximo foi 681,60, acima do SL. B long 674 a 5,9 QQQ. Alerta enviado.

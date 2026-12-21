@@ -1,10 +1,10 @@
 [
   {
     "asset": "NQ",
-    "as_of_utc": "2026-12-21T14:15:00Z",
-    "price": 28226,
-    "price_ref": "QQQ 679,00 (rácio 41,57)",
-    "price_qqq": 679.0,
+    "as_of_utc": "2026-12-21T14:34:00Z",
+    "price": 28265,
+    "price_ref": "QQQ 679,92 (rácio 41,61)",
+    "price_qqq": 679.92,
     "gex_total_b": 2.25,
     "gex_regime": "Positivo (+2,25B; 0DTE +0,48B): fade do 1.º toque, tamanho normal",
     "dex_total_b": null,
@@ -23,12 +23,12 @@
     "vix_change_pct": 0.2,
     "vix_reading": "Compressão: 24% abaixo da média 20d (22,92), em queda há 4 sessões",
     "bias": "VIX 17,42. Gamma POSITIVO (+2,25B). Amplitude esperada 1,67% vs mediana 3,18% → ABAIXO. P(|r|>1,5%) 16%. Faixa QQQ 673,3–684,7. Fade do 1.º toque, k 1,76 QQQ.",
-    "note": "Semana de festas, com sessão curta a 24/12 e o PCE na quarta, 23/12. Hoje só sai o índice de atividade da Chicago Fed às 8:30 ET. O preço (679) abre no meio, entre 680 e o cluster 677–677,9.",
+    "note": "Semana de festas, com sessão curta a 24/12 e o PCE na quarta, 23/12. Hoje só sai o índice de atividade da Chicago Fed às 8:30 ET. O preço (679) abre no meio, entre 680 e o cluster 677–677,9. 9:30 ET: a vela de abertura atravessou os 680 (máx. 681,15) e o QQQ chegou aos 681,60, acima do SL 681,45. A A+ ficou ANULADA.",
     "scenarios": [
-      "A+ SHORT fade 680–681 QQQ (Call Res 0DTE + Call Wall + 681) · entrada 680,00 ≈ 28.268 · SL 681,45 ≈ 28.328 · TP1 677,90 ≈ 28.181 · TP2 676,55 ≈ 28.125 (2,4R) · TP3 675,70 ≈ 28.089 · 2 MNQ ($241)",
+      "A+ SHORT fade 680–681: ANULADA (a vela de abertura atravessou e o preço passou o SL)",
       "B LONG fade 673,3–674 QQQ (Put Wall + Put Sup 0DTE + ON low; 0DTE gamma − = risco de aceleração) · entrada 674,00 ≈ 28.018 · SL 672,85 ≈ 27.970 · TP1 675,70 · TP2 676,55 (2,2R) · 2 MNQ ($191)"
     ],
-    "confirmation": "1.º toque vindo do lado onde o preço está, entre 9:30 e 11:30 ET (tolerância 0,25 QQQ). A vela de abertura a atravessar não conta. Depois do TP1, stop para BE."
+    "confirmation": "Só resta a B: 1.º toque em 674 vindo de cima, até às 11:30 ET. Não há reentradas na zona 680–681."
   },
   {
     "asset": "ES",
