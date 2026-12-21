@@ -1,12 +1,12 @@
 [
   {
     "asset": "NQ",
-    "as_of_utc": "2026-12-21T14:34:00Z",
-    "price": 28265,
-    "price_ref": "QQQ 679,92 (rácio 41,61)",
-    "price_qqq": 679.92,
-    "gex_total_b": 2.25,
-    "gex_regime": "Positivo (+2,25B; 0DTE +0,48B): fade do 1.º toque, tamanho normal",
+    "as_of_utc": "2026-12-21T15:34:00Z",
+    "price": 28055,
+    "price_ref": "QQQ 675,16 (rácio 41,48)",
+    "price_qqq": 675.16,
+    "gex_total_b": 0.95,
+    "gex_regime": "Positivo, mas a enfraquecer (+0,95B; antes +2,25B): fade do 1.º toque",
     "dex_total_b": null,
     "call_wall": 28268,
     "call_wall_ref": "680 QQQ (~28.268 NQ)",
@@ -14,21 +14,21 @@
     "put_wall": 28018,
     "put_wall_ref": "674 QQQ (~28.018 NQ)",
     "put_wall_qqq": 674,
-    "zero_gamma": 27914,
-    "zero_gamma_ref": "671.5 QQQ (~27.914 NQ)",
-    "zero_gamma_qqq": 671.5,
-    "dte0_dominant": 28268,
-    "dte0_dominant_ref": "680 QQQ (+208M) Call Resistance 0DTE; 681 (+183M); Put Support 0DTE 674 (−372M) / 675 (−294M)",
-    "vix": 17.42,
+    "zero_gamma": 27877,
+    "zero_gamma_ref": "672 QQQ (~27.877 NQ)",
+    "zero_gamma_qqq": 672,
+    "dte0_dominant": 27960,
+    "dte0_dominant_ref": "674 QQQ Gamma Wall = Put Support 0DTE; Call Resistance 0DTE desceu de 680 para 670 (≈27.794)",
+    "vix": 17.75,
     "vix_change_pct": 0.2,
     "vix_reading": "Compressão: 24% abaixo da média 20d (22,92), em queda há 4 sessões",
     "bias": "VIX 17,42. Gamma POSITIVO (+2,25B). Amplitude esperada 1,67% vs mediana 3,18% → ABAIXO. P(|r|>1,5%) 16%. Faixa QQQ 673,3–684,7. Fade do 1.º toque, k 1,76 QQQ.",
-    "note": "Semana de festas, com sessão curta a 24/12 e o PCE na quarta, 23/12. Hoje só sai o índice de atividade da Chicago Fed às 8:30 ET. O preço (679) abre no meio, entre 680 e o cluster 677–677,9. 9:30 ET: a vela de abertura atravessou os 680 (máx. 681,15) e o QQQ chegou aos 681,60, acima do SL 681,45. A A+ ficou ANULADA.",
+    "note": "Semana de festas, com sessão curta a 24/12 e o PCE na quarta, 23/12. Hoje só sai o índice de atividade da Chicago Fed às 8:30 ET. O preço (679) abre no meio, entre 680 e o cluster 677–677,9. 9:30 ET: a vela de abertura atravessou os 680 (máx. 681,15) e o QQQ chegou aos 681,60, acima do SL 681,45. A A+ ficou ANULADA. 9:56 ET: a B disparou com o 1.º toque em 674 (mín. 673,80). MAE até 672,93, a 0,08 do SL. TP1 675,70 às 10:14. Call Res 0DTE passou de 680 para 670 e o GEX desceu para +0,95B.",
     "scenarios": [
-      "A+ SHORT fade 680–681: ANULADA (a vela de abertura atravessou e o preço passou o SL)",
-      "B LONG fade 673,3–674 QQQ (Put Wall + Put Sup 0DTE + ON low; 0DTE gamma − = risco de aceleração) · entrada 674,00 ≈ 28.018 · SL 672,85 ≈ 27.970 · TP1 675,70 · TP2 676,55 (2,2R) · 2 MNQ ($191)"
+      "A+ SHORT 680–681: ANULADA (vela de abertura)",
+      "B LONG 674: DISPAROU às 9:56 · TP1 675,70 às 10:14 ✅ · stop em BE · TP2 676,55 pendente"
     ],
-    "confirmation": "Só resta a B: 1.º toque em 674 vindo de cima, até às 11:30 ET. Não há reentradas na zona 680–681."
+    "confirmation": "B em curso com o stop em BE (674,00). Depois das 11:30 ET não há plays novas."
   },
   {
     "asset": "ES",
