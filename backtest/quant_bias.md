@@ -392,3 +392,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 15:34 UTC 21/12:** QQQ 675,16 (RTH 672,93–681,60), NQ ≈28.055 · gamma + a enfraquecer (GEX +0,95B, antes +2,25B; snapshot 10:19 ET) · 0DTE: Gamma Wall/Put Sup 674, Call Res 670 (antes 680) · Call Wall 680 · Put Wall 674 · ZG 672. B long 674 disparou às 9:56 (1.º toque 673,80), MAE 672,93 (0,08 acima do SL), TP1 675,70 às 10:14, stop em BE, TP2 676,55 pendente. Alerta (b)+(d).
 
 **Check 16:34 UTC 21/12:** QQQ 674,22, NQ ≈28.031 · gamma + quase a zero (GEX +0,45B; snapshot 11:19 ET) · VIX 17,18 · 0DTE: Gamma Wall/Put Sup 674, Call Res 676 (antes 670) · Call Wall 670 (antes 680) · Put Wall 674 · ZG 673,7. B: TP2 676,55 às 10:48 ✅ (máx. 677,37), BE não tocado. Janela fechada. Alerta (d).
+
+**Check 17:34 UTC 21/12:** QQQ 673,61, NQ ≈28.040 · gamma NEGATIVO (GEX −0,16B; snapshot 12:19 ET) · VIX 17,63 · 0DTE: Gamma Wall/Put Sup 674, Call Res 670 (antes 676) · Call Wall 670 · Put Wall 674 · ZG 674. Alerta (c)+(d): o regime mudou de sinal.
