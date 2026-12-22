@@ -404,3 +404,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 16:34 UTC 22/12:** QQQ 665,41, NQ ≈27.643 · gamma − (GEX −1,88B; snapshot 11:31 ET) · VIX 17,67 · 0DTE: Gamma Wall/Put Sup 663 (antes 669), Call Res 680 · Call Wall 680 · Put Wall 665 (antes 669) · ZG 671,3. Janela fechada. Alerta (d).
 
 **Check 17:34 UTC 22/12:** QQQ 663,91, NQ ≈27.618 · gamma − (GEX −2,23B; snapshot 12:31 ET) · VIX 17,91 · 0DTE: Gamma Wall/Put Sup 663, Call Res 680 · Call Wall 680 · Put Wall 663 (antes 665) · ZG 671,2. Alerta (d).
+
+**Check 18:34 UTC 22/12:** QQQ 666,88, NQ ≈27.696 · gamma − (GEX −1,64B; snapshot 13:31 ET) · VIX 17,57 · 0DTE: Gamma Wall/Put Sup 669 (antes 663), Call Res 678 (antes 680) · Call Wall 680 · Put Wall 669 (antes 663) · ZG 671,4. Alerta (d).
