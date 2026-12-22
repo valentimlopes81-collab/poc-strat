@@ -396,3 +396,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 17:34 UTC 21/12:** QQQ 673,61, NQ ≈28.040 · gamma NEGATIVO (GEX −0,16B; snapshot 12:19 ET) · VIX 17,63 · 0DTE: Gamma Wall/Put Sup 674, Call Res 670 (antes 676) · Call Wall 670 · Put Wall 674 · ZG 674. Alerta (c)+(d): o regime mudou de sinal.
 
 **Check 18:34 UTC 21/12:** QQQ 676,12, NQ ≈28.119 · gamma + outra vez (GEX +1,13B; snapshot 13:19 ET) · VIX 17,34 · 0DTE: Gamma Wall/Put Sup 674, Call Res 677 (antes 670) · Call Wall 680 (antes 670) · Put Wall 674 · ZG 674,9. Alerta (c)+(d).
+
+**Check 14:34 UTC 22/12:** QQQ 668,16 (RTH 667,88–670,27), NQ ≈27.854 · gamma NEGATIVO (GEX −0,71B; snapshot 9:31 ET; o loop voltou a correr) · VIX 17,55 · 0DTE: Gamma Wall/Put Sup 669 (antes 663), Call Res 680 (antes 677) · Call Wall 680 (antes 670) · Put Wall 665 · ZG 671,2 (antes 667,4). A+ fade 667,6 suspensa (não tocou: mín. 667,88). Alerta (a)+(c)+(d).
