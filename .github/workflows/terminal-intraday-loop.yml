@@ -17,6 +17,11 @@ name: Terminal intraday loop
 
 on:
   schedule:
+    # o GitHub chega a atrasar os crons várias horas (21/12: o de 16:53 correu às 20:27),
+    # por isso há arranques bem antes das 7:30 ET; o ciclo espera até lá sem gastar nada
+    - cron: "7 8 * * 1-5"
+    - cron: "13 9 * * 1-5"
+    - cron: "19 10 * * 1-5"
     - cron: "41 11 * * 1-5" # arranque (6:41 ET no inverno, 7:41 no verão)
     - cron: "23 13 * * 1-5" # rede de segurança
     - cron: "53 16 * * 1-5" # rede de segurança
