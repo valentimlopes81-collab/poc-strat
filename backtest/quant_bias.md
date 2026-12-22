@@ -402,3 +402,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 15:34 UTC 22/12:** QQQ 668,27 (RTH 665,54–670,27), NQ ≈27.815 · gamma − (GEX −1,07B; snapshot 10:31 ET) · 0DTE: Gamma Wall/Put Sup 669, Call Res 680 · Call Wall 680 · Put Wall 669 (antes 665) · ZG 671,4. Short quebra+reteste 667,6 sem gatilho (fecho mínimo de 5 min 665,99 > 665,77). Trade sombra: o fade A+ (já suspenso) tocou 667,5 às 9:35 e levaria SL às 9:50. Alerta (d).
 
 **Check 16:34 UTC 22/12:** QQQ 665,41, NQ ≈27.643 · gamma − (GEX −1,88B; snapshot 11:31 ET) · VIX 17,67 · 0DTE: Gamma Wall/Put Sup 663 (antes 669), Call Res 680 · Call Wall 680 · Put Wall 665 (antes 669) · ZG 671,3. Janela fechada. Alerta (d).
+
+**Check 17:34 UTC 22/12:** QQQ 663,91, NQ ≈27.618 · gamma − (GEX −2,23B; snapshot 12:31 ET) · VIX 17,91 · 0DTE: Gamma Wall/Put Sup 663, Call Res 680 · Call Wall 680 · Put Wall 663 (antes 665) · ZG 671,2. Alerta (d).
