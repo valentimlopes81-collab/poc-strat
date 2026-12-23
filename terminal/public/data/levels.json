@@ -1,12 +1,12 @@
 [
   {
     "asset": "NQ",
-    "as_of_utc": "2026-12-23T14:15:00Z",
-    "price": 27776,
-    "price_ref": "QQQ 668,18 (rácio 41,57)",
+    "as_of_utc": "2026-12-23T14:34:00Z",
+    "price": 27765,
+    "price_ref": "QQQ 668,18 (rácio 41,55)",
     "price_qqq": 668.18,
-    "gex_total_b": 0.52,
-    "gex_regime": "Positivo (+0,52B), frágil: muda de sinal nos 667,1",
+    "gex_total_b": -0.13,
+    "gex_regime": "NEGATIVO marginal (−0,13B às 9:31 ET); muda de sinal nos 667,2",
     "dex_total_b": null,
     "call_wall": 27852,
     "call_wall_ref": "670 QQQ (~27852 NQ)",
@@ -14,21 +14,21 @@
     "put_wall": 27436,
     "put_wall_ref": "660 QQQ (~27436 NQ)",
     "put_wall_qqq": 660,
-    "zero_gamma": 27731,
-    "zero_gamma_ref": "667.1 QQQ (~27731 NQ)",
-    "zero_gamma_qqq": 667.1,
+    "zero_gamma": 27722,
+    "zero_gamma_ref": "667.2 QQQ (~27.722 NQ)",
+    "zero_gamma_qqq": 667.2,
     "dte0_dominant": 27436,
     "dte0_dominant_ref": "660 QQQ Gamma Wall = Put Support 0DTE = Put Wall; Call Resistance 0DTE 670 (≈27852)",
-    "vix": 17.27,
+    "vix": 17.26,
     "vix_change_pct": -0.5,
     "vix_reading": "Compressão: 21% abaixo da média 20d (21,99), estável há 3 sessões",
     "bias": "VIX 17,27 (−0,5%). Gamma positivo (+0,52B; 0DTE +0,14B), frágil abaixo de 667,1. Amplitude esperada 2,10% vs mediana 2,85% → ABAIXO. P(|r|>1,5%) 15,5%. Faixa QQQ 661,2–675,2. Fade do 1.º toque, k 1,90 QQQ.",
-    "note": "PCE core 3,4% a/a (como esperado), PCE total 3,8% (esperado 3,7%), PIB final 4,3%. Vendas de casas novas às 10:00 ET, dentro da janela. Call Wall desceu de 680 para 670 e a Put Wall de 665 para 660 desde o fecho de ontem.",
+    "note": "PCE core 3,4% a/a (como esperado), PCE total 3,8% (esperado 3,7%), PIB final 4,3%. Vendas de casas novas às 10:00 ET, dentro da janela. Call Wall desceu de 680 para 670 e a Put Wall de 665 para 660 desde o fecho de ontem. 9:34 ET: na abertura o QQQ foi aos 666,40 e o GEX passou a −0,13B. O preço já voltou acima da zero-gamma (667,2), mas falta uma leitura nova a confirmar.",
     "scenarios": [
       "A+ SHORT fade 670–670,56 QQQ (Call Wall + Call Res 0DTE + PD high + Londres high) · entrada 670,00 ≈ 27852 · SL 671,03 ≈ 27895 · TP1 668,00 ≈ 27769 · TP2 667,10 ≈ 27731 (2,8R) · TP3 666,05 ≈ 27688 · 2 MNQ ($171)",
       "B SHORT fade 672–673 QQQ (ON high + gamma 0DTE) · entrada 672,00 ≈ 27935 · SL 673,47 ≈ 27996 · TP1 670,00 · TP2 668,00 ≈ 27769 (2,7R) · 1 MNQ ($122)"
     ],
-    "confirmation": "1.º toque vindo de baixo, 9:30–11:30 ET. Não conta se a vela de abertura atravessar o nível. Se o GEX passar a negativo, os fades ficam suspensos."
+    "confirmation": "A+ e B SUSPENSAS até o GEX voltar a positivo. Se voltar antes do toque nos 670, ficam válidas outra vez: 1.º toque vindo de baixo, até às 11:30 ET."
   },
   {
     "asset": "ES",
