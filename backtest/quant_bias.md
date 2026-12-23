@@ -413,3 +413,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 
 **Nota 15:03 UTC 23/12:** B (short 672) tocada às 9:43 ET, SL 673,47 às 10:01 (−1R). QQQ 673,0 · gamma + (+2,20B; snapshot 10:01 ET) · Call Wall 670 (antes 680) · Put Wall 665 (antes 660) · 0DTE: Gamma Wall/Call Res 670, Put Sup 660 · ZG 667,6. Plano do dia encerrado, o utilizador parou.
 **Hipótese a testar (n=1, não é regra):** fade ao 1.º toque logo depois de recuperar a zero-gamma com impulso. Registar nos próximos dias: distância percorrida nos 5 min antes do toque, em k. Hoje: ≈1,2k na A+ e ≈2,1k na B.
+
+**Check 15:34 UTC 23/12:** QQQ 671,72, NQ ≈27.873 · gamma + (GEX +1,75B; snapshot 10:31 ET) · VIX 17,01 · 0DTE: Gamma Wall/Call Res 670, Put Sup 660 · Call Wall 670 · Put Wall 665 · ZG 667,8. Strikes e regime sem mudança desde as 15:03. Trade sombra (o utilizador já parou): long no 1.º toque dos 670 por cima, na vela das 10:15 ET; mín. 669,73, máx. depois 671,81 (TP1 671,90 por 0,09), SL 668,10 não atingido.
