@@ -1,14 +1,17 @@
 // Dados para o briefing das 9:15 ET (14:15 Lisboa) no formato combinado com o utilizador:
 // VIX primeiro, regime, bias numérica, escada em QQQ (0DTE + macro + preço) e k em QQQ.
+// Depois junta o resto do terminal (scripts/terminal-context.mjs): zonas de confluência, strikes,
+// migração dos níveis, vanna/charm, volatilidade, Net Drift, ES, cross-asset, calendário e COT.
 // A escolha da play A+ e o texto ficam para quem escreve o briefing.
 //
 // Uso (a partir de terminal/): node scripts/briefing.mjs [--json]
 // GEX: cálculo ao vivo; se a Nasdaq bloquear, usa o snapshot do ciclo intradiário no GitHub.
 import nq from '../api/nq.js'
-import { atr, bigMoveProb, dailyBars, expectedRange, splitSessions, volumeProfile } from '../api/_lib/plays.js'
+import { atr, bigMoveProb, dailyBars, expectedRange, fillMissingDays, splitSessions, volumeProfile } from '../api/_lib/plays.js'
 import { ratioFromCandles } from '../api/_lib/nq-analytics.js'
 import { nyClock } from '../api/_lib/time.js'
 import { fetchChart } from '../api/_lib/yahoo.js'
+import { printContext } from './terminal-context.mjs'
 
 const RAW = 'https://raw.githubusercontent.com/valentimlopes81-collab/poc-strat/claude/crypto-poc-indicator-vic87s/terminal/public/data/snap'
 const r2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100)
@@ -43,11 +46,13 @@ async function gexCore() {
 }
 
 const now = Date.now()
-const [q5, n5, n1d, vix1d, gex] = await Promise.all([
+const [q5, n5, n1d, vix1d, vix5m, gex] = await Promise.all([
   fetchChart('QQQ', '5d', '5m'),
   fetchChart('NQ=F', '5d', '5m'),
   fetchChart('NQ=F', '2y', '1d'),
-  fetchChart('^VIX', '6mo', '1d'),
+  // 2 anos como o painel: a constante do modelo é calibrada em 250 dias
+  fetchChart('^VIX', '2y', '1d'),
+  fetchChart('^VIX', '5d', '5m').catch(() => null),
   gexCore().catch((e) => ({ error: e.message })),
 ])
 
@@ -62,7 +67,7 @@ const poc = (bars) => volumeProfile(bars)?.poc ?? null
 
 const today = sq.today
 const daily = dailyBars(n1d.candles).filter((d) => d.date < today)
-const vix = dailyBars(vix1d.candles)
+const vix = fillMissingDays(dailyBars(vix1d.candles), vix5m?.candles)
 const vixPrev = vix.filter((v) => v.date < today)
 const ma20 = vixPrev.slice(-20).reduce((s, v) => s + v.close, 0) / Math.min(20, vixPrev.length)
 const a = atr(daily, 14)
@@ -152,4 +157,5 @@ if (process.argv.includes('--json')) {
   console.log(`QQQ ${q.price} · rácio ${q.ratio} · k ${q.k_qqq} QQQ (${out.nq.k_pts} pts NQ) · folga stop ${q.stop_buffer_qqq} · tolerância entrada ${q.entry_tolerance_qqq}`)
   console.log(`PD ${q.pd.date}: low ${q.pd.low} · high ${q.pd.high} · close ${q.pd.close} · POC ${q.pd.poc}`)
   console.log(`ON: low ${q.on.low} · high ${q.on.high} · POC ${q.on.poc}`)
+  await printContext({ out, core, on5m: sn.on })
 }

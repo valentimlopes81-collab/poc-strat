@@ -6,7 +6,7 @@ import { fetchChain, fetchQuote, parseChain } from './cboe.js'
 import { optional, round, sendError, sendJson } from './http.js'
 import { fetchNasdaqChain, parseNasdaqChain } from './nasdaq.js'
 import { buildCore, buildVol } from './nq-analytics.js'
-import { buildPlays, dailyBars } from './plays.js'
+import { buildPlays, dailyBars, fillMissingDays } from './plays.js'
 import { fetchChart } from './yahoo.js'
 
 const MIN_ROWS = 200
@@ -52,12 +52,13 @@ export function indexHandler(cfg, futuresSymbol) {
         return sendJson(res, { ...buildVol(chain), source }, { sMaxAge: 180, swr: 900 })
       }
       if (view === 'plays') {
-        const [{ chain, source }, fut, futDaily, vixDaily, vix] = await Promise.all([
+        const [{ chain, source }, fut, futDaily, vixDaily, vix, vix5m] = await Promise.all([
           fetchEtfChain(cfg.etf),
           fetchChart(futuresSymbol, '5d', '5m'),
           fetchChart(futuresSymbol, '2y', '1d'),
           fetchChart('^VIX', '2y', '1d'),
           optional(fetchVix()),
+          optional(fetchChart('^VIX', '5d', '5m')),
         ])
         const core = buildCore(chain, { nqCandles: fut.candles, nqLast: fut.last, vix }, cfg)
         const L = core.level
@@ -79,7 +80,7 @@ export function indexHandler(cfg, futuresSymbol) {
           },
           intraday: fut.candles,
           daily: dailyBars(futDaily.candles),
-          vixDaily: dailyBars(vixDaily.candles),
+          vixDaily: fillMissingDays(dailyBars(vixDaily.candles), vix5m?.candles),
         })
         return sendJson(res, { ...plays, source, vix: L.vix }, { sMaxAge: 60, swr: 300 })
       }

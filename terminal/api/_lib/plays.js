@@ -313,6 +313,27 @@ function fmt(v) {
   return Math.round(v).toLocaleString('pt-PT')
 }
 
+/**
+ * O Yahoo deixa às vezes o último dia fora da série diária (o VIX de 22/12 faltava na
+ * manhã de 23/12) e o modelo usava o fecho da antevéspera sem avisar. Preenche os dias em
+ * falta com as barras de 5 min da sessão regular.
+ */
+export function fillMissingDays(daily, intraday) {
+  const have = new Set(daily.map((d) => d.date))
+  const lastDate = daily.at(-1)?.date ?? ''
+  const added = new Map()
+  for (const b of intraday ?? []) {
+    const c = nyClock(b.time * 1000)
+    // o VIX fecha às 16:15 ET
+    if (have.has(c.date) || c.weekday % 6 === 0 || c.minutes < RTH_OPEN || c.minutes >= RTH_CLOSE + 15) continue
+    const d = added.get(c.date)
+    if (!d) added.set(c.date, { date: c.date, open: b.open, high: b.high, low: b.low, close: b.close })
+    else Object.assign(d, { high: Math.max(d.high, b.high), low: Math.min(d.low, b.low), close: b.close })
+  }
+  if (!added.size || !lastDate) return daily
+  return [...daily, ...added.values()].sort((x, y) => (x.date < y.date ? -1 : 1))
+}
+
 /** Barras diárias Yahoo -> {date, high, low, close} pela data de NY. */
 export function dailyBars(candles) {
   return candles.map((c) => ({ date: nyClock(c.time * 1000).date, open: c.open, high: c.high, low: c.low, close: c.close }))

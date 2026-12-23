@@ -82,3 +82,14 @@ do ETF** e não o Volume Profile.
 - **Marcar a play A+ do dia:** uma só, a de maior confluência, ou seja strike 0DTE + nível macro + POC.
 - **Dar a escada 0DTE perto do preço** (níveis de scalping da manhã de NY), não só as walls macro.
 - **1.º toque** = o primeiro regresso ao strike vindo do lado de onde o preço estava. Se a vela de abertura atravessa o strike, isso não conta como toque.
+
+### Usar todo o terminal na análise diária (pedido do utilizador, 23/12)
+
+O briefing parte sempre do bloco "Resto do terminal" do `scripts/briefing.mjs`, não só da escada 0DTE.
+
+- **Níveis:** escolher entradas, SL e TPs a partir das zonas de confluência. Contam as famílias diferentes (gamma, preço, atividade, vol), não o número de nomes: três nomes para o mesmo strike de gamma são uma só família.
+- **Qualidade do nível:** OI e volume 0DTE no strike, gamma de todas as expirações, e se o nível se manteve ou migrou nas últimas sessões.
+- **Regime:** ver no perfil a que preço o GEX muda de sinal. Se for a menos de 1k do preço ou da entrada, dizer que o regime é frágil e o que anula a play.
+- **Contexto:** vanna/charm, IV e skew face ao dia anterior, Net Drift da última sessão, ES a confirmar ou a contradizer, cross-asset, calendário, COT.
+- **Limites:** isto escolhe e filtra níveis; não cria uma bias direcional. O Net Drift é uma estimativa e o edge destas confluências ainda não foi medido. Um painel INDISPONÍVEL ou antigo diz-se, não se omite.
+- **Registo:** anotar as famílias da zona da A+ na linha do dia, para se poder medir mais tarde se mais confluência dá melhor resultado.
