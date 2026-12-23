@@ -408,3 +408,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 18:34 UTC 22/12:** QQQ 666,88, NQ ≈27.696 · gamma − (GEX −1,64B; snapshot 13:31 ET) · VIX 17,57 · 0DTE: Gamma Wall/Put Sup 669 (antes 663), Call Res 678 (antes 680) · Call Wall 680 · Put Wall 669 (antes 663) · ZG 671,4. Alerta (d).
 
 **Check 14:34 UTC 23/12:** QQQ 668,18, NQ ≈27.765 · gamma − marginal (GEX −0,13B a QQQ 666,9; snapshot 9:31 ET; era +0,52B às 9:10) · VIX 17,26 · 0DTE: Gamma Wall/Put Sup 660, Call Res 670 · Call Wall 670 · Put Wall 660 · ZG 667,2. A+ 670 e B 672 sem toque (máx. 668,91), suspensas até o GEX voltar a positivo. ES gamma + (3,89B). Alerta (c).
+
+**Nota 14:42 UTC 23/12:** A+ (short 670,00) reativada às 9:35 com o QQQ acima da ZG (GEX ≈ +0,30B pela curva). 1.º toque às 9:40 ET, SL 671,03 atingido às 9:41 (671,38): **−1R** em ~1 min, sem TP. Subida 668,66 → 671,4, volume do SPY 4x o dos minutos anteriores. Snapshot 9:40: GEX +1,16B, Call Wall 680 (antes 670), Call Res 0DTE 670, ZG 667,3. B 672 ainda sem toque.
