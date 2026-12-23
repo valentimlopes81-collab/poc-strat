@@ -410,3 +410,6 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 14:34 UTC 23/12:** QQQ 668,18, NQ ≈27.765 · gamma − marginal (GEX −0,13B a QQQ 666,9; snapshot 9:31 ET; era +0,52B às 9:10) · VIX 17,26 · 0DTE: Gamma Wall/Put Sup 660, Call Res 670 · Call Wall 670 · Put Wall 660 · ZG 667,2. A+ 670 e B 672 sem toque (máx. 668,91), suspensas até o GEX voltar a positivo. ES gamma + (3,89B). Alerta (c).
 
 **Nota 14:42 UTC 23/12:** A+ (short 670,00) reativada às 9:35 com o QQQ acima da ZG (GEX ≈ +0,30B pela curva). 1.º toque às 9:40 ET, SL 671,03 atingido às 9:41 (671,38): **−1R** em ~1 min, sem TP. Subida 668,66 → 671,4, volume do SPY 4x o dos minutos anteriores. Snapshot 9:40: GEX +1,16B, Call Wall 680 (antes 670), Call Res 0DTE 670, ZG 667,3. B 672 ainda sem toque.
+
+**Nota 15:03 UTC 23/12:** B (short 672) tocada às 9:43 ET, SL 673,47 às 10:01 (−1R). QQQ 673,0 · gamma + (+2,20B; snapshot 10:01 ET) · Call Wall 670 (antes 680) · Put Wall 665 (antes 660) · 0DTE: Gamma Wall/Call Res 670, Put Sup 660 · ZG 667,6. Plano do dia encerrado, o utilizador parou.
+**Hipótese a testar (n=1, não é regra):** fade ao 1.º toque logo depois de recuperar a zero-gamma com impulso. Registar nos próximos dias: distância percorrida nos 5 min antes do toque, em k. Hoje: ≈1,2k na A+ e ≈2,1k na B.
