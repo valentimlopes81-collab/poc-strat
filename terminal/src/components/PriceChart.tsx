@@ -107,7 +107,7 @@ export function PriceChart({
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const [sessionBands, setSessionBands] = useState<SessionBand[]>([])
   const [eventMarks, setEventMarks] = useState<EventMark[]>([])
-  const view = useRef({ key: '', len: 0 })
+  const view = useRef<{ key: string; len: number; last: number }>({ key: '', len: 0, last: 0 })
 
   const recomputeOverlays = useCallback(() => {
     const chart = chartRef.current
@@ -210,7 +210,7 @@ export function PriceChart({
         vertLine: { color: '#ff9f1c', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#ff9f1c' },
         horzLine: { color: '#ff9f1c', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#ff9f1c' },
       },
-      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
       autoSize: true,
     })
@@ -259,15 +259,19 @@ export function PriceChart({
       candles.map((c) => ({ time: c.time as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close })),
     )
     const len = candles.length
-    view.current = { key: viewKey, len }
-    if (prev.key !== viewKey || !range) {
+    view.current = { key: viewKey, len, last: candles[len - 1].time }
+    // many new bars at once means live data replaced a saved copy: frame it afresh
+    const at = candles.findIndex((c) => c.time >= prev.last)
+    const jumped = at < 0 || len - 1 - at > 12
+    if (prev.key !== viewKey || !range || jumped) {
       resetView()
     } else {
       // a refresh of the same dataset keeps the user's zoom/pan; if they were
       // looking at the latest bar the window follows the new ones
       const added = len - prev.len
+      const shift = at - (prev.len - 1) // old bars also drop off the left as the window slides
       const atEdge = range.to >= prev.len - 2
-      ts.setVisibleLogicalRange(atEdge && added > 0 ? { from: range.from + added, to: range.to + added } : range)
+      ts.setVisibleLogicalRange(atEdge ? { from: range.from + added, to: range.to + added } : { from: range.from + shift, to: range.to + shift })
     }
     requestAnimationFrame(() => recomputeRef.current())
   }, [candles, viewKey, resetView])

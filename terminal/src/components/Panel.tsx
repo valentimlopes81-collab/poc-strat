@@ -40,7 +40,8 @@ export function Panel({
         {right}
         <button
           onClick={() => setFull((f) => !f)}
-          className="text-term-muted hover:text-term-amber text-[11px] leading-none w-5 h-5 shrink-0 flex items-center justify-center border border-term-border"
+          aria-label={full ? 'Sair de ecrã inteiro' : `Ecrã inteiro: ${title}`}
+          className="text-term-muted hover:text-term-amber text-[11px] leading-none w-7 h-7 md:w-5 md:h-5 shrink-0 flex items-center justify-center border border-term-border"
           title={full ? 'Sair de ecrã inteiro (Esc)' : 'Ecrã inteiro'}
         >
           {full ? '×' : '⤢'}
@@ -106,7 +107,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   )
 }
 
-export function PanelGrid({ cols = 1, children }: { cols?: 1 | 2 | 3; children: ReactNode }) {
+export function PanelGrid({ cols = 1, id, children }: { cols?: 1 | 2 | 3; id?: string; children: ReactNode }) {
   const cls = { 1: 'grid-cols-1', 2: 'grid-cols-1 md:grid-cols-2', 3: 'grid-cols-1 md:grid-cols-3' }[cols]
-  return <div className={`grid ${cls} gap-px bg-term-border border border-term-border mb-px`}>{children}</div>
+  return <div id={id} className={`scroll-mt-20 md:scroll-mt-12 grid ${cls} gap-px bg-term-border border border-term-border mb-px`}>{children}</div>
 }

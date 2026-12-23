@@ -24,7 +24,7 @@ export interface Flows {
 }
 
 /** the numeric half of a level row; the written plan is merged in on the client */
-export type LiveLevel = Omit<LevelRow, 'bias' | 'note' | 'scenarios' | 'confirmation'>
+export type LiveLevel = Omit<LevelRow, 'bias' | 'note' | 'scenarios' | 'confirmation' | 'narrative_as_of'>
 
 interface CoreBase {
   level: LiveLevel
@@ -173,6 +173,8 @@ export interface Play {
   dist_pts: number
   dist_atr: number | null
   reachable: boolean
+  /** price went through the level after the plays were computed (set in the browser) */
+  crossed?: boolean
   caveat: string | null
 }
 
@@ -187,6 +189,8 @@ export interface PlaysResp {
   window: 'pre' | 'open' | 'closed'
   as_of_utc: string
   price: number
+  /** set when a newer futures price replaced the one from the calculation */
+  price_time_utc?: string
   atr14: number | null
   k: number | null
   pocs: Record<string, number>

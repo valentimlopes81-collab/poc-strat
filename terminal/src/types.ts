@@ -3,6 +3,9 @@ export interface LevelRow {
   as_of_utc: string
   price: number
   price_ref: string
+  /** set when a newer futures price replaced the one from the options reading */
+  price_time_utc?: string
+  change_pct?: number | null
   /** price in ETF units (QQQ for NQ, SPY for ES); the `_qqq` fields below are ETF strikes for either */
   price_qqq?: number
   gex_total_b: number
@@ -26,6 +29,8 @@ export interface LevelRow {
   note: string
   scenarios?: string[]
   confirmation?: string
+  /** when the written part (bias, scenarios, note) was last updated */
+  narrative_as_of?: string
 }
 
 export interface CotRow {
@@ -50,12 +55,15 @@ export interface FomcRow {
   url: string
 }
 
-export interface ScorecardRow {
+/** one day of the numeric bias, parsed from backtest_bias_diaria.md */
+export interface BiasDay {
   date: string
-  asset: string
-  bias: string
-  confidence: string
-  verdict: 'Confirmado' | 'Parcial' | 'Falhou' | 'Resumo'
+  live: boolean
+  call: 'ABAIXO' | 'ACIMA'
+  expected_pct: number
+  median_pct: number
+  real_pct: number | null
+  hit: boolean | null
 }
 
 export interface AccountRow {

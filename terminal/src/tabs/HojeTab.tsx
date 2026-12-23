@@ -9,11 +9,14 @@ import { GexProfile } from '../components/GexProfile'
 import { Badge, Panel, PanelGrid, Segmented, StatRow } from '../components/Panel'
 import { PlanoDoDia } from '../components/PlanoDoDia'
 import { PlaysDoDia } from '../components/PlaysDoDia'
+import { SectionNav, type Section } from '../components/SectionNav'
 import { PriceChart, type EconMarker, type PriceLevel, type TradeMarker } from '../components/PriceChart'
 import { VixChart } from '../components/VixChart'
 import { VolumeByStrike } from '../components/VolumeByStrike'
 import { VolumeChart, type VolumeBar } from '../components/VolumeChart'
-import { fmtInt, qqqStrikeLabel, signed, withNarrative } from '../lib/levels'
+import { fmtInt, gexAt, qqqStrikeLabel, signed, withNarrative } from '../lib/levels'
+import type { Quote } from '../lib/livePrice'
+import { fmtDayMonth } from '../lib/time'
 import { fmtCompact } from '../lib/useJson'
 import { useLive, type LiveState } from '../lib/useLive'
 import { oneOf, usePersistentState } from '../lib/usePersistentState'
@@ -183,11 +186,11 @@ function IndexChartPanel({ def, core, econ, trades }: { def: IndexDef; core: NqC
             econEvents={tf === '1d' ? undefined : econMarkers}
             onChartApi={setChart}
           />
-          <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume</div>
+          <div className="mt-1 text-[10px] text-term-muted uppercase tracking-wide">Volume</div>
           <VolumeChart data={volume} syncWith={chart} />
           {tf === '5m' && flowBars.length > 0 && (
             <>
-              <div className="mt-1 text-[9px] text-term-muted uppercase tracking-wide">Volume de opções {def.etf} · calls − puts (sessão de hoje)</div>
+              <div className="mt-1 text-[10px] text-term-muted uppercase tracking-wide">Volume de opções {def.etf} · calls − puts (sessão de hoje)</div>
               <VolumeChart data={flowBars} syncWith={chart} />
             </>
           )}
@@ -203,15 +206,21 @@ function GexPanel({ def, core }: { def: IndexDef; core: NqCore }) {
   const l = core.level
   const ratio = core.meta.ratio
   const fmtEtf = qqqStrikeLabel(ratio)
+  const gexNow = l.price_time_utc ? gexAt(core.profile, l.price_qqq) : null
   return (
     <Panel title={`${def.label} · Gamma Exposure`} src={`opções ${def.etf} ≤21d${core.meta.source === 'nasdaq' ? ' · via Nasdaq' : ''}`} right={<Badge tone={l.gex_total_b >= 0 ? 'ok' : 'bad'}>{l.gex_total_b >= 0 ? 'GEX+' : 'GEX−'}</Badge>}>
       <StatRow label="Preço" value={`${def.label} ${fmtInt(l.price)} · ${def.etf} ${l.price_qqq?.toFixed(2)}`} />
+      {gexNow != null && gexNow < 0 !== l.gex_total_b < 0 && (
+        <p className="my-1 text-[11px] text-term-amber">
+          ⚠ O GEX foi calculado com outro preço. Pela curva abaixo, ao preço atual seria {signed(gexNow)}B: o regime pode já ter mudado.
+        </p>
+      )}
       <StatRow label="GEX total" value={`${signed(l.gex_total_b)}B`} valueClass={l.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />
       {core.zero_dte && <StatRow label="GEX só 0DTE" value={`${signed(core.zero_dte.gex_total_b)}B`} valueClass={core.zero_dte.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'} />}
       <StatRow label="Call Wall" value={l.call_wall_ref ?? '—'} />
       <StatRow label="Put Wall" value={l.put_wall_ref ?? '—'} />
       <StatRow label="Zero-gamma" value={l.zero_gamma_ref ?? '—'} />
-      <StatRow label={`Max pain (${core.max_pain_expiry?.slice(5) ?? '—'})`} value={core.max_pain_qqq != null ? fmtEtf(core.max_pain_qqq) : '—'} />
+      <StatRow label={`Max pain (${fmtDayMonth(core.max_pain_expiry)})`} value={core.max_pain_qqq != null ? fmtEtf(core.max_pain_qqq) : '—'} />
       <StatRow label="Put/Call · OI próx. exp. / volume hoje" value={`${core.pcr_oi?.toFixed(2) ?? '—'} / ${core.pcr_volume?.toFixed(2) ?? '—'}`} />
       <StatRow label={`VIX · IV30 ${def.etf}`} value={`${l.vix?.toFixed(2) ?? '—'}${l.vix_reading ? ` (${l.vix_reading})` : ''} · ${core.meta.iv30?.toFixed(1) ?? '—'}%`} />
       <div className="mt-3 text-[10px] uppercase tracking-wide text-term-muted">Perfil de GEX · como muda o regime se o preço mexer</div>
@@ -250,7 +259,7 @@ function ExposurePanel({ def, core }: { def: IndexDef; core: NqCore }) {
   )
 }
 
-const expiryLabel = (e: string) => `expira ${e.slice(8)}/${e.slice(5, 7)}`
+const expiryLabel = (e: string) => `expira ${fmtDayMonth(e)}`
 
 function BreakdownPanel({ def, core }: { def: IndexDef; core: NqCore }) {
   const z = core.zero_dte
@@ -312,9 +321,24 @@ function MissingFeeds({ feeds }: { feeds: Array<{ label: string; state: LiveStat
   )
 }
 
+const SECTIONS: Section[] = [
+  { id: 'plays', label: 'Plays' },
+  { id: 'fluxo', label: 'Fluxo' },
+  { id: 'plano', label: 'Plano' },
+  { id: 'alertas', label: 'Alertas' },
+  { id: 'preco', label: 'Gráficos' },
+  { id: 'gex', label: 'GEX' },
+  { id: 'strikes', label: 'Strikes' },
+  { id: 'exposicao', label: 'Exposição' },
+  { id: 'zerodte', label: '0DTE' },
+  { id: 'vix', label: 'VIX' },
+]
+
 export function HojeTab({
   nq,
   es,
+  nqQuote,
+  esQuote,
   narrative,
   alerts,
   notify,
@@ -324,6 +348,8 @@ export function HojeTab({
 }: {
   nq: LiveState<NqCore>
   es: LiveState<NqCore>
+  nqQuote: Quote | null
+  esQuote: Quote | null
   narrative: LevelRow[] | null
   alerts: AlertRow[]
   notify: boolean
@@ -347,26 +373,27 @@ export function HojeTab({
 
   return (
     <>
-      <PanelGrid>
+      <SectionNav sections={SECTIONS} nq={nqQuote} es={esQuote} />
+      <PanelGrid id="plays">
         <Panel title="Plays do Dia" src="setups numéricos do paper · entrada / stop / alvos / tamanho · atualiza a cada minuto · nunca sinal isolado">
-          <PlaysDoDia nq={nqPlays} es={esPlays} />
+          <PlaysDoDia nq={nqPlays} es={esPlays} nqQuote={nqQuote} esQuote={esQuote} />
         </Panel>
       </PanelGrid>
-      <PanelGrid>
-        <Panel title="Fluxo de opções" src="QQQ 0DTE OTM · premium comprado − vendido (estimativa a partir de fotografias por minuto) · 5–10 min de atraso">
+      <PanelGrid id="fluxo">
+        <Panel title="Fluxo de opções" src="QQQ 0DTE OTM · premium comprado − vendido (estimativa a partir de fotografias por minuto) · até ~12 min de atraso">
           <Suspense fallback={<div className="text-term-muted text-[11px]">a carregar…</div>}>
             <NetDrift />
           </Suspense>
         </Panel>
       </PanelGrid>
       {planRows.length > 0 && (
-        <PanelGrid>
+        <PanelGrid id="plano">
           <Panel title="Plano do Dia" src="níveis ao vivo · bias e cenários são julgamento manual, nunca sinal de entrada">
             <PlanoDoDia levels={planRows} />
           </Panel>
         </PanelGrid>
       )}
-      <PanelGrid>
+      <PanelGrid id="alertas">
         <Panel
           title="Alertas"
           src="manuais + automáticos enquanto o terminal está aberto"
@@ -386,31 +413,33 @@ export function HojeTab({
 
       {(!n || !e) && <MissingFeeds feeds={[{ label: 'NQ', state: nq }, { label: 'ES', state: es }]} />}
 
-      <PanelGrid cols={2}>
+      <PanelGrid cols={2} id="preco">
         <IndexChartPanel def={NQ_DEF} core={n} econ={econ} trades={trades} />
         <IndexChartPanel def={ES_DEF} core={e} econ={econ} />
       </PanelGrid>
 
-      <PanelGrid cols={cols}>
+      <PanelGrid cols={cols} id="gex">
         {n && <GexPanel def={NQ_DEF} core={n} />}
         {e && <GexPanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
-      <PanelGrid cols={cols}>
+      <PanelGrid cols={cols} id="strikes">
         {n && <BreakdownPanel def={NQ_DEF} core={n} />}
         {e && <BreakdownPanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
-      <PanelGrid cols={cols}>
+      <PanelGrid cols={cols} id="exposicao">
         {n && <ExposurePanel def={NQ_DEF} core={n} />}
         {e && <ExposurePanel def={ES_DEF} core={e} />}
       </PanelGrid>
 
-      {n && <ZeroDteRow def={NQ_DEF} core={n} />}
-      {e && <ZeroDteRow def={ES_DEF} core={e} />}
+      <div id="zerodte" className="scroll-mt-20 md:scroll-mt-12">
+        {n && <ZeroDteRow def={NQ_DEF} core={n} />}
+        {e && <ZeroDteRow def={ES_DEF} core={e} />}
+      </div>
 
       {vix.data && (
-        <PanelGrid>
+        <PanelGrid id="vix">
           <Panel title="VIX · Volatilidade" src="1 ano · referências em 20 e 30">
             <VixChart data={vixSeries} height={170} />
           </Panel>

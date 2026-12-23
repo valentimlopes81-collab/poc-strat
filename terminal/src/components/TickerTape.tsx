@@ -20,7 +20,7 @@ function dayPct(core: NqCore | null) {
 }
 
 function IndexItem({ label, core }: { label: string; core: NqCore }) {
-  const pct = dayPct(core)
+  const pct = core.level.change_pct ?? dayPct(core)
   return (
     <Item label={label}>
       <span className="font-semibold">{fmtInt(core.level.price)}</span>

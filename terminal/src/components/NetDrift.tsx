@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { DataZoomComponent, GridComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { usePanelFullscreen } from '../lib/panelFullscreen'
+import { fmtDayMonth, nyNow } from '../lib/time'
 import { useJson } from '../lib/useJson'
 
 echarts.use([LineChart, GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, CanvasRenderer])
@@ -145,7 +146,8 @@ function buildOption(points: FlowPoint[]): echarts.EChartsCoreOption {
     },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1] },
+      // the plain wheel and a finger drag scroll the page; Ctrl+wheel zooms
+      { type: 'inside', xAxisIndex: [0, 1], zoomOnMouseWheel: 'ctrl', moveOnMouseMove: false, preventDefaultMouseMove: false },
       {
         type: 'slider',
         xAxisIndex: [0, 1],
@@ -253,13 +255,34 @@ const Pill = ({ children, tone }: { children: ReactNode; tone: keyof typeof PILL
   <span className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-[12px] font-semibold ${PILL[tone]}`}>{children}</span>
 )
 
-function DriftView({ file }: { file: FlowFile }) {
+function DatePill({ day, days, onDay }: { day: string; days: string[]; onDay: (d: string) => void }) {
+  return (
+    <label className="relative cursor-pointer">
+      <Pill tone="green">📅 {fmtExpiry(day)}</Pill>
+      <select
+        aria-label="Sessão a mostrar"
+        value={day}
+        onChange={(e) => onDay(e.target.value)}
+        className="absolute inset-0 w-full opacity-0 cursor-pointer peer"
+      >
+        {[...days].reverse().map((d) => (
+          <option key={d} value={d}>
+            {fmtExpiry(d)}
+          </option>
+        ))}
+      </select>
+      <span className="absolute inset-0 rounded-full pointer-events-none peer-focus-visible:ring-2 ring-white" />
+    </label>
+  )
+}
+
+function DriftView({ file, datePill }: { file: FlowFile; datePill: ReactNode }) {
   const last = file.points.at(-1)
   return (
     <div className="rounded-md" style={{ background: `linear-gradient(180deg, #0e1d3c 0%, ${BG} 55%, #08122a 100%)`, fontFamily: FONT, color: TEXT }}>
       <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
         <Pill tone="dark">{file.symbol} ▾</Pill>
-        <Pill tone="green">📅 {fmtExpiry(file.expiry)}</Pill>
+        {datePill}
         <Pill tone="blue">🔒 OTM</Pill>
       </div>
       <div className="pt-1 text-center text-[14px] font-bold">Net Drift (Premium) - {file.symbol}</div>
@@ -285,16 +308,28 @@ function DriftView({ file }: { file: FlowFile }) {
   )
 }
 
-function DriftDay({ path }: { path: string }) {
+function DriftDay({ path, datePill }: { path: string; datePill: ReactNode }) {
   const state = useJson<FlowFile>(path)
   if (state.status === 'loading') return <div className="text-term-muted text-[11px]">a carregar…</div>
   if (state.status === 'error') return <div className="text-term-muted text-[11px]">Sem dados de fluxo para hoje.</div>
-  return <DriftView file={state.data} />
+  return <DriftView file={state.data} datePill={datePill} />
 }
 
 export default function NetDrift({ symbol = 'qqq' }: { symbol?: string }) {
-  const latest = useJson<{ file: string; day: string }>(`/data/flow/${symbol}_latest.json`)
+  const latest = useJson<{ file: string; day: string; days?: string[] }>(`/data/flow/${symbol}_latest.json`)
+  const [picked, setPicked] = useState<string | null>(null)
   if (latest.status === 'loading') return <div className="text-term-muted text-[11px]">a carregar…</div>
   if (latest.status === 'error') return <div className="text-term-muted text-[11px]">O fluxo começa a ser gravado na próxima sessão (9:29 ET).</div>
-  return <DriftDay path={latest.data.file} />
+  const { day: last, days = [last] } = latest.data
+  const day = picked && days.includes(picked) ? picked : last
+  return (
+    <>
+      {day !== nyNow(Date.now()).date && (
+        <div className="mb-1.5 text-[11px] text-term-amber">
+          Sessão de {fmtDayMonth(day)}.{day === last && ' A de hoje aparece aqui pouco depois da abertura (9:30 ET).'}
+        </div>
+      )}
+      <DriftDay path={`/data/flow/${symbol}_${day}.json`} datePill={<DatePill day={day} days={days} onDay={setPicked} />} />
+    </>
+  )
 }

@@ -1,3 +1,4 @@
+import { fmtDayMonth } from '../lib/time'
 import { useMemo } from 'react'
 import { usePanelFullscreen } from '../lib/panelFullscreen'
 import type { IvSkewData } from '../types'
@@ -55,7 +56,7 @@ export function IvSkew({ data, previous }: { data: IvSkewData; previous?: SkewRe
           <circle key={`c${i}`} cx={xScale(r.moneyness_pct)} cy={yScale(r.iv)} r={1.8} fill="#00d964" />
         ))}
       </svg>
-      <div className="flex items-center gap-4 text-[10px] text-term-muted mt-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 [&>span]:whitespace-nowrap text-[10px] text-term-muted mt-1">
         <span><span className="inline-block w-2 h-2 bg-term-green mr-1" />Calls</span>
         <span><span className="inline-block w-2 h-2 bg-term-red mr-1" />Puts</span>
         {prev.length > 1 && previous && (
@@ -64,7 +65,7 @@ export function IvSkew({ data, previous }: { data: IvSkewData; previous?: SkewRe
             {previous.label}
           </span>
         )}
-        <span className="ml-auto">expiração {data.expiry.slice(5)} · eixo-x: % distância do spot</span>
+        <span className="ml-auto">expiração {fmtDayMonth(data.expiry)} · eixo-x: % distância do spot</span>
       </div>
       <p className="mt-1 text-[10px] text-term-muted">
         Puts mais caras que calls equidistantes = procura de hedge de queda (skew normal em índices).

@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo } from 'react'
-import type { MacroData, NqCore } from './api'
+import type { CandlesResp, MacroData, NqCore } from './api'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LiveStatus } from './components/LiveStatus'
 import { NextEvent } from './components/NextEvent'
 import { TickerTape } from './components/TickerTape'
 import { useAutoAlerts } from './lib/autoAlerts'
 import { useLevelHistory, type HistoryRow } from './lib/history'
+import { coreAtPrice, quoteFrom } from './lib/livePrice'
 import { useJson } from './lib/useJson'
-import { useLive } from './lib/useLive'
+import { useLive, type LiveState } from './lib/useLive'
 import { oneOf, usePersistentState } from './lib/usePersistentState'
 import { HojeTab } from './tabs/HojeTab'
 import type { AlertRow, CotRow, EconEvent, LevelRow, TradeRow } from './types'
@@ -23,11 +24,22 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'quant', label: 'Quant' },
 ]
 
+/** The options reading with the current futures price on it, which has its own feed and outlives an options outage. */
+function useIndex(key: 'nq' | 'es') {
+  const core = useLive<NqCore>(`/api/${key}`, { fallback: `/data/snap/${key}.json` })
+  const candles = useLive<CandlesResp>(`/api/candles?symbol=${key}&tf=5m`, { fallback: `/data/snap/candles_${key}_5m.json` })
+  const quote = useMemo(() => (candles.source === 'live' ? quoteFrom(candles.data) : null), [candles.source, candles.data])
+  const state = useMemo<LiveState<NqCore>>(() => ({ ...core, data: coreAtPrice(core.data, quote) }), [core, quote])
+  return { core, state, quote, candles }
+}
+
 export default function App() {
   const [tab, setTab] = usePersistentState<Tab>('tab', 'hoje', isTab)
 
-  const nq = useLive<NqCore>('/api/nq', { fallback: '/data/snap/nq.json' })
-  const es = useLive<NqCore>('/api/es', { fallback: '/data/snap/es.json' })
+  const nqIndex = useIndex('nq')
+  const esIndex = useIndex('es')
+  const nq = nqIndex.state
+  const es = esIndex.state
   const narrative = useJson<LevelRow[]>('/data/levels.json')
   const macro = useLive<MacroData>('/api/macro', { fallback: '/data/snap/macro.json', intervalMs: 30 * 60_000 })
   // last export of the slower Python job, shown until (or if) the live copy arrives
@@ -39,9 +51,11 @@ export default function App() {
   const trades = useJson<TradeRow[]>('/data/trades.json')
   const savedHistory = useJson<{ rows: HistoryRow[] }>('/data/history/levels.json')
   const [notify, setNotify] = usePersistentState<boolean>('notify', false)
-  const liveNq = nq.source === 'live' ? nq.data : null
-  const liveEs = es.source === 'live' ? es.data : null
-  const autoAlerts = useAutoAlerts(liveNq, liveEs, notify)
+  const liveNq = nq.source === 'live' ? nqIndex.core.data : null
+  const liveEs = es.source === 'live' ? esIndex.core.data : null
+  // the rules compare consecutive prices, so they wait for a current one: starting from
+  // the price saved with an old reading would raise crosses that did not just happen
+  const autoAlerts = useAutoAlerts(nqIndex.quote ? nq.data : liveNq, esIndex.quote ? es.data : liveEs, notify)
   const allAlerts = useMemo(() => [...autoAlerts, ...(alerts.data ?? [])], [autoAlerts, alerts.data])
 
   const toggleNotify = () => {
@@ -90,22 +104,23 @@ export default function App() {
         <NextEvent events={econ} />
         <LiveStatus
           feeds={[
-            { label: 'NQ', source: nq.source, asOf: nq.data?.level.as_of_utc, error: nq.error },
-            { label: 'ES', source: es.source, asOf: es.data?.level.as_of_utc, error: es.error },
+            { label: 'Preço', source: nqIndex.candles.source, asOf: nqIndex.quote ? new Date(nqIndex.quote.time * 1000).toISOString() : undefined, error: nqIndex.candles.error, maxAgeMs: 20 * 60_000 },
+            { label: 'Opções NQ', source: nq.source, asOf: nq.data?.level.as_of_utc, error: nq.error },
+            { label: 'Opções ES', source: es.source, asOf: es.data?.level.as_of_utc, error: es.error },
           ]}
         />
       </div>
 
       <ErrorBoundary label={TABS.find((t) => t.id === tab)?.label ?? ''} key={tab}>
         <Suspense fallback={<div className="text-[11px] text-term-muted py-6">A carregar…</div>}>
-          {tab === 'hoje' && <HojeTab nq={nq} es={es} narrative={narrative.data} alerts={allAlerts} notify={notify} onToggleNotify={toggleNotify} econ={econ} trades={trades.data} />}
+          {tab === 'hoje' && <HojeTab nq={nq} es={es} nqQuote={nqIndex.quote} esQuote={esIndex.quote} narrative={narrative.data} alerts={allAlerts} notify={notify} onToggleNotify={toggleNotify} econ={econ} trades={trades.data} />}
           {tab === 'quant' && <QuantTab cot={cot} cotHistory={macro.data?.cot?.history ?? null} econ={econ} history={history} nqRatio={nq.data?.meta.ratio ?? null} esRatio={es.data?.meta.ratio ?? null} />}
         </Suspense>
       </ErrorBoundary>
 
       <footer className="mt-4 pt-2 border-t border-term-border text-[10px] text-term-muted">
-        NQ/ES Terminal · níveis e preços calculados ao vivo a cada minuto (opções QQQ e SPY via Cboe ou Nasdaq com ~15 min de atraso, NQ=F e ES=F via Yahoo) · bias,
-        scorecard e alertas são julgamento manual · poc-strat
+        NQ/ES Terminal · preço NQ=F e ES=F (Yahoo, ~10 min de atraso; variação desde o fecho das 16:00 ET) · níveis de opções QQQ e SPY (Cboe ou Nasdaq, ~15 min de atraso) ao vivo ou da última cópia, com a
+        hora indicada em cima · bias e cenários são julgamento manual · poc-strat
       </footer>
     </div>
   )

@@ -50,6 +50,15 @@ export function GexProfile({
   if (points.length < 2) return <div className="text-[11px] text-term-muted py-3">Sem dados.</div>
 
   const y0 = g.y(0)
+  // labels closer than ~58px share the space by dropping one lane each
+  const lanes = new Map<string, number>()
+  const placed: Array<{ x: number; lane: number }> = []
+  for (const m of [...markers].sort((a, b) => a.value - b.value)) {
+    let lane = 0
+    while (placed.some((p) => p.lane === lane && Math.abs(p.x - g.x(m.value)) < 58)) lane++
+    placed.push({ x: g.x(m.value), lane })
+    lanes.set(m.label, lane)
+  }
   const hover = hoverI != null ? points[hoverI] : null
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -88,10 +97,10 @@ export function GexProfile({
         ))}
         {markers
           .filter((m) => m.value >= g.xMin && m.value <= g.xMax)
-          .map((m, i) => (
+          .map((m) => (
             <g key={m.label}>
               <line x1={g.x(m.value)} x2={g.x(m.value)} y1={PAD.top} y2={height - PAD.bottom} stroke={m.color} strokeWidth={1} strokeDasharray="3 3" />
-              <text x={g.x(m.value)} y={i % 2 ? PAD.top + 9 : PAD.top - 4} textAnchor="middle" fontSize={9} fill={m.color}>
+              <text x={g.x(m.value)} y={PAD.top - 4 + (lanes.get(m.label) ?? 0) * 11} stroke="#0a0a0a" strokeWidth={3} paintOrder="stroke" textAnchor="middle" fontSize={9} fill={m.color}>
                 {m.label}
               </text>
             </g>

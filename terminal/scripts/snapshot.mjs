@@ -7,6 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { writeBiasTable } from './bias-table.mjs'
 import { appendLevels, appendSessionPlays, appendVol, levelsRow } from './history.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -83,5 +84,10 @@ for (const f of ['plays_nq.json', 'plays_es.json']) {
   const file = path.join(historyDir, 'session_plays.json')
   const next = appendSessionPlays(readJson(file), fresh[f], now)
   fs.writeFileSync(file, JSON.stringify(next))
+}
+try {
+  console.log(`ok   bias_diaria.json (${writeBiasTable(root)} dias)`)
+} catch (err) {
+  console.error(`FAIL bias_diaria.json: ${err.message}`)
 }
 process.exit(failed === TARGETS.length ? 1 : 0)

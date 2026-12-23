@@ -49,7 +49,8 @@ export function fmtAgo(iso: string | undefined): string {
   if (Number.isNaN(mins)) return ''
   if (mins < 1) return 'agora mesmo'
   if (mins < 60) return `${mins} min atrás`
-  return `${Math.round(mins / 60)}h atrás`
+  if (mins < 48 * 60) return `${Math.round(mins / 60)}h atrás`
+  return `${Math.round(mins / 1440)}d atrás`
 }
 
 export function fmtCompact(v: number): string {

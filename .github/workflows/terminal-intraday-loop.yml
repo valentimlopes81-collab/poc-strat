@@ -2,7 +2,7 @@ name: Terminal intraday loop
 
 # Desde 17/12 a Nasdaq (fonte da cadeia de opções) bloqueia os IPs do Vercel e das
 # sessões cloud, mas ainda responde aos runners do GitHub. Este job corre em ciclo
-# durante a sessão americana e guarda o snapshot a cada 15 min; o terminal lê-o do
+# durante a sessão americana e guarda o snapshot a cada 10 min; o terminal lê-o do
 # raw.githubusercontent quando o cálculo ao vivo falha (sem precisar de deploy).
 #
 # Os crons agendados do GitHub são muitas vezes descartados, por isso o job não
@@ -11,9 +11,9 @@ name: Terminal intraday loop
 # das poucas coisas que o token pode disparar). Os crons abaixo são só arranque e
 # rede de segurança; a concorrência garante que só há um ciclo de cada vez.
 #
-# Snapshot a cada 15 min; fluxo de opções (Net Drift) a cada minuto, com commit a cada 5.
-# Os commits que só mexem em terminal/public/data não fazem deploy no Vercel
-# (ignoreCommand no terminal/vercel.json): o site lê esses dados do GitHub.
+# Snapshot a cada 10 min; fluxo de opções (Net Drift) recolhido a cada minuto. Um só
+# push a cada 10 min, com tudo: cada push conta como um deployment no Vercel mesmo quando
+# o ignoreCommand o salta, e o plano gratuito corta aos 100 por dia (~53 com este ritmo).
 
 on:
   schedule:
@@ -50,17 +50,20 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Snapshot every 15 min and options flow every minute
+      - name: Snapshot every 10 min and options flow every minute
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           started=$(date +%s)
           et_hhmm() { TZ=America/New_York date +%H%M; }
           et_dow() { TZ=America/New_York date +%u; }
-          commit_push() {
+          commit_data() {
             git add terminal/public/data
-            git diff --cached --quiet && return 0
-            git commit -q -m "chore: intraday terminal snapshot [skip ci]"
+            git diff --cached --quiet || git commit -q -m "chore: intraday terminal snapshot [skip ci]"
+          }
+          commit_push() {
+            commit_data
+            [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$BRANCH")" ] && return 0
             for i in 1 2 3 4; do
               git push -q origin "HEAD:$BRANCH" && return 0
               sleep $((i * 5))
@@ -74,14 +77,14 @@ jobs:
             if [ "$dow" -gt 5 ] || [ "$((10#$now))" -ge 1615 ]; then commit_push; echo "sessão terminada ($now ET)"; break; fi
             if [ $(( t0 - started )) -gt $((325 * 60)) ]; then commit_push; echo "perto do limite de tempo"; break; fi
             if [ "$((10#$now))" -ge 730 ]; then
-              if [ $((tick % 15)) -eq 0 ]; then
-                # grava o que houver e apanha código novo do ramo antes do snapshot
-                commit_push
-                git fetch -q origin "$BRANCH" && git reset -q --hard "origin/$BRANCH"
+              if [ $((tick % 10)) -eq 0 ]; then
+                # guarda o fluxo por enviar e apanha código novo do ramo antes do snapshot
+                commit_data
+                git fetch -q origin "$BRANCH" && { git rebase -q "origin/$BRANCH" || { git rebase --abort; git reset -q --hard "origin/$BRANCH"; }; }
                 (cd terminal && node scripts/snapshot.mjs) || echo "snapshot com falhas (mantém as cópias anteriores)"
               fi
               (cd terminal && node scripts/flow.mjs QQQ) || echo "flow com falhas"
-              if [ $((tick % 5)) -eq 0 ]; then commit_push; fi
+              if [ $((tick % 10)) -eq 0 ]; then commit_push; fi
               tick=$((tick + 1))
             fi
             sleep $(( 60 - ( $(date +%s) - t0 ) % 60 ))

@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react'
 import type { LevelRow } from '../types'
+import { fmtDayMonth, nyNow } from '../lib/time'
 import { fmtAgo } from '../lib/useJson'
 
 interface LevelPoint {
@@ -23,6 +25,18 @@ const priceLabel = (row: LevelRow) => `${row.asset} ${Math.round(row.price).toLo
 
 const fmtDist = (d: number) => `${Math.round(Math.abs(d))}pts`
 
+/** Written plans from an earlier session stay readable, but folded and dated so they are not taken for today's. */
+function WrittenPlan({ row, children }: { row: LevelRow; children: ReactNode }) {
+  const day = row.narrative_as_of ? nyNow(Date.parse(row.narrative_as_of)).date : null
+  if (!day || day === nyNow(Date.now()).date) return <>{children}</>
+  return (
+    <details>
+      <summary className="cursor-pointer text-[11px] text-term-amber py-1">Ainda não há plano escrito para hoje. Ver o de {fmtDayMonth(day)}</summary>
+      <div className="mt-1 opacity-70">{children}</div>
+    </details>
+  )
+}
+
 function AssetPlanStructured({ row }: { row: LevelRow }) {
   const tone = row.gex_total_b >= 0 ? 'text-term-green' : 'text-term-red'
   const borderTone = row.gex_total_b >= 0 ? 'border-term-green/50' : 'border-term-red/50'
@@ -33,7 +47,7 @@ function AssetPlanStructured({ row }: { row: LevelRow }) {
       <div className="flex items-baseline justify-between gap-2 mb-2">
         <span className="text-[12px] font-bold text-term-amber tracking-wide">{row.asset}</span>
         <span className={`text-[11px] font-semibold ${tone}`}>{row.gex_regime}</span>
-        <span className="text-[10px] text-term-muted ml-auto">{fmtAgo(row.as_of_utc)}</span>
+        <span className="text-[10px] text-term-muted ml-auto">níveis {fmtAgo(row.as_of_utc)}</span>
       </div>
 
       <div className="mb-2">
@@ -61,6 +75,7 @@ function AssetPlanStructured({ row }: { row: LevelRow }) {
         </div>
       </div>
 
+      <WrittenPlan row={row}>
       <div className="mb-2">
         <div className="text-[10px] uppercase tracking-wide text-term-muted">Bias</div>
         <p className="text-[13px] leading-relaxed">{row.bias}</p>
@@ -86,7 +101,8 @@ function AssetPlanStructured({ row }: { row: LevelRow }) {
         </div>
       )}
 
-      {row.note && <p className="mt-2 text-[10px] text-term-muted">{row.note}</p>}
+      {row.note && <p className="mt-2 text-[11px] text-term-muted">{row.note}</p>}
+      </WrittenPlan>
     </div>
   )
 }
@@ -101,8 +117,10 @@ function AssetPlanNarrative({ row }: { row: LevelRow }) {
         <span className={`text-[11px] font-semibold ${tone}`}>{row.gex_regime}</span>
         <span className="text-[10px] text-term-muted ml-auto">{fmtAgo(row.as_of_utc)}</span>
       </div>
-      <p className="text-[13px] leading-relaxed text-term-text">{row.bias}</p>
-      {row.note && <p className="mt-1 text-[11px] text-term-muted">{row.note}</p>}
+      <WrittenPlan row={row}>
+        <p className="text-[13px] leading-relaxed text-term-text">{row.bias}</p>
+        {row.note && <p className="mt-1 text-[11px] text-term-muted">{row.note}</p>}
+      </WrittenPlan>
     </div>
   )
 }

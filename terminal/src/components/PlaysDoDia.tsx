@@ -1,13 +1,16 @@
 import type { Play, PlaysResp } from '../api'
+import { playsAtPrice, playWindow, type PlayWindow, type Quote } from '../lib/livePrice'
+import { fmtDayMonth, nyNow } from '../lib/time'
 import type { LiveState } from '../lib/useLive'
 
 const fmt = (v: number | null | undefined, dp = 0) =>
-  v == null ? '—' : v.toLocaleString('pt-PT', { minimumFractionDigits: dp, maximumFractionDigits: dp })
+  v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })
 const pct = (v: number | null | undefined, dp = 0) => (v == null ? '—' : `${(v * 100).toFixed(dp)}%`)
 
-const WINDOW_LABEL: Record<PlaysResp['window'], { text: string; cls: string }> = {
+const WINDOW_LABEL: Record<PlayWindow, { text: string; cls: string }> = {
   pre: { text: 'PRÉ-ABERTURA · plays armadas para 9:30–11:30 ET', cls: 'text-term-amber border-term-amber' },
   open: { text: 'JANELA ABERTA · 9:30–11:30 ET', cls: 'text-term-green border-term-green' },
+  expired: { text: 'SESSÃO ANTERIOR · à espera dos níveis de hoje', cls: 'text-term-amber border-term-amber' },
   closed: { text: 'JANELA FECHADA · sem novas entradas hoje', cls: 'text-term-muted border-term-border' },
 }
 
@@ -23,7 +26,7 @@ function Kv({ k, v, cls = '' }: { k: string; v: string; cls?: string }) {
 function BiasBox({ d }: { d: PlaysResp }) {
   const b = d.bias
   const neg = d.gex_total_b != null && d.gex_total_b < 0
-  const w = WINDOW_LABEL[d.window]
+  const w = WINDOW_LABEL[playWindow(d.session, nyNow(Date.now()))]
   return (
     <div className="text-[11px]">
       <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -50,12 +53,12 @@ function BiasBox({ d }: { d: PlaysResp }) {
           <Kv k="Abordagem" v={b.approach} />
           <Kv k="ATR14 · k" v={`${fmt(d.atr14)} · ${fmt(d.k)} pts (${d.k_etf?.toFixed(2) ?? '—'} ${d.etf})`} />
           <Kv k="Overnight" v={b.on_range ? `${fmt(b.on_range[0])} – ${fmt(b.on_range[1])}` : '—'} />
-          <Kv k={`vs fecho PD (${d.pd_session?.slice(5) ?? '—'})`} v={b.gap_pts != null ? `${b.gap_pts > 0 ? '+' : ''}${fmt(b.gap_pts)} pts` : '—'} cls={b.gap_pts != null ? (b.gap_pts >= 0 ? 'text-term-green' : 'text-term-red') : ''} />
+          <Kv k={`vs fecho PD (${fmtDayMonth(d.pd_session)})`} v={b.gap_pts != null ? `${b.gap_pts > 0 ? '+' : ''}${fmt(b.gap_pts)} pts` : '—'} cls={b.gap_pts != null ? (b.gap_pts >= 0 ? 'text-term-green' : 'text-term-red') : ''} />
         </div>
       </div>
       {b.at_level && (
         <div className="mt-2 text-term-amber">
-          ⚑ Preço em cima de {b.at_level}: sem lado até sair ≥ k ({fmt(d.k)} pts) — aí vale a regra do regime (
+          ⚑ {d.price_time_utc ? 'No momento do cálculo o preço estava' : 'Preço'} em cima de {b.at_level}: sem lado até sair ≥ k ({fmt(d.k)} pts) — aí vale a regra do regime (
           {neg ? 'quebra + reteste' : 'fade do regresso'}).
         </div>
       )}
@@ -82,12 +85,12 @@ function BiasBox({ d }: { d: PlaysResp }) {
 function Price({ label, etf, pts, unit, cls, extra }: { label: string; etf: number | null; pts: number | null; unit: string; cls: string; extra?: string }) {
   return (
     <div>
-      <div className="text-[9px] text-term-muted">{label}</div>
+      <div className="text-[10px] text-term-muted">{label}</div>
       <div className={`text-[13px] ${cls}`}>
-        {etf == null ? '—' : etf.toFixed(2)} <span className="text-[9px] text-term-muted">{unit}</span>
+        {etf == null ? '—' : etf.toFixed(2)} <span className="text-[10px] text-term-muted">{unit}</span>
       </div>
       <div className="text-[10px] text-term-muted">≈ {fmt(pts)}</div>
-      {extra && <div className="text-[9px] text-term-muted truncate">{extra}</div>}
+      {extra && <div className="text-[10px] text-term-muted truncate">{extra}</div>}
     </div>
   )
 }
@@ -97,7 +100,7 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
   const sideCls = long ? 'text-term-green border-term-green' : 'text-term-red border-term-red'
   const over = p.risk_usd > maxRisk
   return (
-    <div className={`border border-term-border p-2 text-[11px] ${p.reachable ? '' : 'opacity-60'}`}>
+    <div className={`border ${p.crossed ? 'border-term-amber/50' : 'border-term-border'} p-2 text-[11px] ${p.reachable || p.crossed ? '' : 'opacity-60'}`}>
       <div className="flex flex-wrap items-center gap-2 mb-1">
         <span className={`px-1 border text-[10px] ${p.grade === 'A' ? 'border-term-amber text-term-amber' : 'border-term-border text-term-muted'}`}>{p.grade}</span>
         <span className={`px-1.5 border font-semibold ${sideCls}`}>{long ? 'LONG' : 'SHORT'}</span>
@@ -108,17 +111,18 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
           a {fmt(Math.abs(p.dist_pts))} pts ({p.dist_atr?.toFixed(2) ?? '—'} ATR){!p.reachable && ' · fora da amplitude esperada'}
         </span>
       </div>
+      {p.crossed && <div className="text-term-amber">⚠ O preço já passou este nível desde o cálculo: o lado desta play pode ter deixado de fazer sentido.</div>}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-x-3 gap-y-1 my-1.5">
         <Price label="ENTRADA" etf={p.entry_etf} pts={p.entry} unit={p.etf} cls="text-term-text" />
         <Price label="STOP" etf={p.stop_etf} pts={p.stop} unit={p.etf} cls="text-term-red" extra={`${fmt(p.stop_pts)} pts`} />
         <Price label="TP1 (1R)" etf={p.tp1_etf} pts={p.tp1} unit={p.etf} cls="text-term-green" />
         <Price label="TP2" etf={p.tp2_etf} pts={p.tp2} unit={p.etf} cls="text-term-green" extra={p.tp2_name ?? 'sem zona seguinte'} />
         <div>
-          <div className="text-[9px] text-term-muted">TAMANHO</div>
+          <div className="text-[10px] text-term-muted">TAMANHO</div>
           <div className="text-term-text text-[13px]">
             {p.contracts} {p.micro}
           </div>
-          <div className={`text-[9px] ${over ? 'text-term-red' : 'text-term-muted'}`}>
+          <div className={`text-[10px] ${over ? 'text-term-red' : 'text-term-muted'}`}>
             risco {p.risk_usd} ${over ? ` > ${maxRisk} $: saltar ou reduzir` : ''}
           </div>
         </div>
@@ -137,8 +141,9 @@ function PlayCard({ p, maxRisk }: { p: Play; maxRisk: number }) {
   )
 }
 
-function AssetPlays({ state }: { state: LiveState<PlaysResp> }) {
-  const d = state.data && Array.isArray(state.data.plays) && 'etf' in state.data ? state.data : null
+function AssetPlays({ state, quote }: { state: LiveState<PlaysResp>; quote: Quote | null }) {
+  const raw = state.data && Array.isArray(state.data.plays) && 'etf' in state.data ? state.data : null
+  const d = raw && playsAtPrice(raw, quote)
   if (!d) return <div className="text-[11px] text-term-muted p-2">{state.error ? `Sem plays: ${state.error}` : 'a calcular plays…'}</div>
   const ageMin = Math.max(0, Math.round((Date.now() - Date.parse(d.as_of_utc)) / 60_000))
   const stale = state.source === 'snapshot' || ageMin > 20
@@ -146,15 +151,15 @@ function AssetPlays({ state }: { state: LiveState<PlaysResp> }) {
     <div className="p-1">
       {stale && (
         <div className="mb-1.5 border border-term-amber/60 bg-term-amber/10 text-term-amber text-[10px] px-2 py-1">
-          ⚠ Cópia de {new Date(d.as_of_utc).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (há {ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}) — o cálculo ao vivo está indisponível. Preço e distâncias
-          são dessa hora: confirma o preço no gráfico antes de usar.
+          ⚠ Níveis de opções de {new Date(d.as_of_utc).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (há {ageMin < 120 ? `${ageMin} min` : `${Math.round(ageMin / 60)} h`}).{' '}
+          {d.price_time_utc ? 'O preço e as distâncias são recentes (~10 min).' : 'O preço e as distâncias são dessa hora: confirma no gráfico antes de usar.'}
         </div>
       )}
       <BiasBox d={d} />
       <div className="mt-2 flex flex-col gap-1.5">
         {d.plays.length ? d.plays.map((p) => <PlayCard key={p.id} p={p} maxRisk={d.risk_usd} />) : <div className="text-[11px] text-term-muted">Sem níveis negociáveis perto do preço.</div>}
       </div>
-      <div className="mt-1 text-[9px] text-term-muted">
+      <div className="mt-1 text-[10px] text-term-muted">
         calculado {new Date(d.as_of_utc).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · fonte opções {d.source}
         {state.source === 'snapshot' && ' · cópia guardada (API indisponível)'}
       </div>
@@ -162,12 +167,12 @@ function AssetPlays({ state }: { state: LiveState<PlaysResp> }) {
   )
 }
 
-export function PlaysDoDia({ nq, es }: { nq: LiveState<PlaysResp>; es: LiveState<PlaysResp> }) {
+export function PlaysDoDia({ nq, es, nqQuote, esQuote }: { nq: LiveState<PlaysResp>; es: LiveState<PlaysResp>; nqQuote: Quote | null; esQuote: Quote | null }) {
   return (
     <div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <AssetPlays state={nq} />
-        <AssetPlays state={es} />
+        <AssetPlays state={nq} quote={nqQuote} />
+        <AssetPlays state={es} quote={esQuote} />
       </div>
       <details className="mt-2 text-[10px] text-term-muted">
         <summary className="cursor-pointer">Como são construídas (paper "O edge do NQ visto pela econometria")</summary>

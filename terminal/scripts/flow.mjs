@@ -55,6 +55,13 @@ const next = flowStep(state, group.quotes, spot, Math.floor(now / 1000))
 const out = { symbol, expiry: group.expiry, updated_utc: new Date(now).toISOString(), method: 'aproximação: ΔV × último × sinal no spread (OTM)', ...next }
 fs.writeFileSync(file, JSON.stringify(out))
 // pointer so the site can find today's file without knowing the date
-fs.writeFileSync(path.join(dir, `${symbol.toLowerCase()}_latest.json`), JSON.stringify({ file: `/data/flow/${path.basename(file)}`, day }))
+// and offer the earlier sessions in its date picker
+const prefix = `${symbol.toLowerCase()}_`
+const days = fs
+  .readdirSync(dir)
+  .map((f) => (f.startsWith(prefix) ? /_(\d{4}-\d{2}-\d{2})\.json$/.exec(f)?.[1] : null))
+  .filter(Boolean)
+  .sort()
+fs.writeFileSync(path.join(dir, `${prefix}latest.json`), JSON.stringify({ file: `/data/flow/${path.basename(file)}`, day, days }))
 const p = out.points.at(-1)
 console.log(p ? `flow ${symbol} ${hhmm} ET · spot ${p.spot} · calls ${p.call} · puts ${p.put} · netVol ${p.netVol}` : `flow ${symbol}: linha de base (${group.quotes.length} strikes)`)

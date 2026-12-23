@@ -2,7 +2,7 @@
   {
     "date": "2026-12-09",
     "doc_type": "monetary_policy",
-    "label": "Ultimo comunicado de politica monetaria",
+    "label": "Último comunicado de política monetária",
     "url": "https://www.federalreserve.gov/monetarypolicy/files/monetary20261209a1.pdf"
   },
   {
@@ -20,7 +20,7 @@
   {
     "date": "2026-10-28",
     "doc_type": "minutes",
-    "label": "Ultimas minutas publicadas",
+    "label": "Últimas minutas publicadas",
     "url": "https://www.federalreserve.gov/monetarypolicy/fomcminutes20261028.htm"
   }
 ]

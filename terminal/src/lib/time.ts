@@ -23,6 +23,16 @@ export function nyHourToEpoch(dayStartUtcS: number, hour: number): number {
   return (guess - nyOffsetMs(guess)) / 1000
 }
 
+/** New York calendar date and minutes since midnight. */
+export function nyNow(ms: number): { date: string; minutes: number } {
+  const p: Record<string, string> = {}
+  for (const part of nyFmt.formatToParts(new Date(ms))) p[part.type] = part.value
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: +p.hour * 60 + +p.minute }
+}
+
+/** "2026-12-23" -> "23/12" */
+export const fmtDayMonth = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—')
+
 const localTime = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit' })
 const localDay = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: 'short' })
 const localMonth = new Intl.DateTimeFormat('pt-PT', { month: 'short' })

@@ -10,7 +10,7 @@ export default {
           panel2: '#0e0e0e',
           border: '#242424',
           text: '#e5e5e5',
-          muted: '#7a7a7a',
+          muted: '#949494',
           amber: '#ff9f1c',
           amberdim: '#8a5a1c',
           green: '#00d964',

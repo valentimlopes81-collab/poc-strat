@@ -1,3 +1,4 @@
+import { fmtDayMonth } from '../lib/time'
 import { useMemo } from 'react'
 import { fmtCompact } from '../lib/useJson'
 import type { HeatmapData } from '../api'
@@ -17,7 +18,7 @@ export function GammaByExpiry({ data }: { data: HeatmapData }) {
   return (
     <div className="mb-3 pb-3 border-b border-term-border">
       <div className="text-[10px] uppercase tracking-wide text-term-muted mb-1.5">
-        Gamma por expiração {byExpiry.dominant && <span className="text-term-amber">· dominante: {byExpiry.dominant.expiry.slice(5)}</span>}
+        Gamma por expiração {byExpiry.dominant && <span className="text-term-amber">· dominante: {fmtDayMonth(byExpiry.dominant.expiry)}</span>}
       </div>
       <div className="flex flex-col gap-1">
         {byExpiry.rows.map((r) => {
@@ -26,7 +27,7 @@ export function GammaByExpiry({ data }: { data: HeatmapData }) {
           return (
             <div key={r.expiry} className="flex items-center gap-2 text-[10px]">
               <span className={`w-14 shrink-0 tabular-nums ${isDominant ? 'text-term-amber font-bold' : 'text-term-muted'}`}>
-                {r.expiry.slice(5)}
+                {fmtDayMonth(r.expiry)}
               </span>
               <div className="flex-1 h-3 bg-black/40 relative overflow-hidden">
                 <div

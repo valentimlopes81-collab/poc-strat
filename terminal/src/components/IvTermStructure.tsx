@@ -1,3 +1,4 @@
+import { fmtDayMonth } from '../lib/time'
 import { usePanelFullscreen } from '../lib/panelFullscreen'
 import type { IvTermData } from '../types'
 
@@ -26,7 +27,7 @@ export function IvTermStructure({ data, previous }: { data: IvTermData; previous
           return (
             <div key={r.expiry} className="flex items-center gap-2 text-[10px]">
               <span className="w-16 shrink-0 tabular-nums text-term-muted">
-                {r.expiry.slice(5)} <span className="text-term-text/70">{r.dte}d</span>
+                {fmtDayMonth(r.expiry)} <span className="text-term-text/70">{r.dte}d</span>
               </span>
               <div className="flex-1 h-3 bg-black/40 relative overflow-hidden">
                 <div className="h-full bg-term-blue/70" style={{ width: `${pct}%` }} />

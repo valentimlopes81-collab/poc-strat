@@ -30,15 +30,22 @@ function matches(a: AlertRow, filter: Filter, query: string) {
   return !query || `${a.title} ${a.detail}`.toLowerCase().includes(query)
 }
 
+const RECENT_MS = 7 * 86_400_000
+
 export function AlertsFeed({ alerts }: { alerts: AlertRow[] }) {
   const isFull = usePanelFullscreen()
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
+  const [showOld, setShowOld] = useState(false)
+  const [openedAt] = useState(() => Date.now())
+  const recent = useMemo(() => alerts.filter((a) => openedAt - Date.parse(a.time) < RECENT_MS), [alerts, openedAt])
+  const oldCount = alerts.length - recent.length
+  const pool = showOld ? alerts : recent
 
   const shown = useMemo(() => {
     const query = search.trim().toLowerCase()
-    return alerts.filter((a) => matches(a, filter, query)).sort((a, b) => (a.time < b.time ? 1 : -1))
-  }, [alerts, filter, search])
+    return pool.filter((a) => matches(a, filter, query)).sort((a, b) => (a.time < b.time ? 1 : -1))
+  }, [pool, filter, search])
 
   return (
     <div>
@@ -62,11 +69,16 @@ export function AlertsFeed({ alerts }: { alerts: AlertRow[] }) {
           className="flex-1 min-w-[140px] bg-black border border-term-border px-2 py-0.5 text-[11px] text-term-text placeholder:text-term-muted focus:outline-none focus:border-term-amber"
         />
         <span className="text-[10px] text-term-muted tabular-nums">
-          {shown.length}/{alerts.length}
+          {shown.length}/{pool.length}
         </span>
+        {oldCount > 0 && (
+          <button onClick={() => setShowOld((v) => !v)} className="text-[10px] text-term-muted underline hover:text-term-text">
+            {showOld ? 'esconder antigos' : `ver ${oldCount} com mais de 7 dias`}
+          </button>
+        )}
       </div>
       {shown.length === 0 ? (
-        <div className="text-[12px] text-term-muted py-4 text-center">{alerts.length ? 'Nenhum alerta corresponde ao filtro.' : 'Sem alertas registados.'}</div>
+        <div className="text-[11px] text-term-muted py-3 text-center">{pool.length ? 'Nenhum alerta corresponde ao filtro.' : 'Sem alertas nos últimos 7 dias. Aparecem aqui quando o preço se aproxima de um nível, o cruza, ou o regime muda.'}</div>
       ) : (
         <div className="overflow-auto flex flex-col gap-2" style={{ maxHeight: isFull ? '70vh' : 220 }}>
           {shown.map((a, i) => (

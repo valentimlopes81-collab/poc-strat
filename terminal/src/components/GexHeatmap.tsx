@@ -1,3 +1,4 @@
+import { fmtDayMonth } from '../lib/time'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fmtCompact } from '../lib/useJson'
 import { usePanelFullscreen } from '../lib/panelFullscreen'
@@ -52,7 +53,7 @@ export function GexHeatmap({ data, fmtStrike }: { data: HeatmapData; fmtStrike: 
               <th className="sticky top-0 left-0 z-20 bg-term-panel text-term-muted text-right pr-2 py-1 font-normal">strike</th>
               {expiries.map((e) => (
                 <th key={e} className="sticky top-0 z-10 bg-term-panel text-term-muted font-normal px-1 py-1 whitespace-nowrap">
-                  {e.slice(5)}
+                  {fmtDayMonth(e)}
                 </th>
               ))}
             </tr>

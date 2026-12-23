@@ -229,10 +229,10 @@ def update_fomc():
     df = obb.federal_reserve.fomc_documents(provider="federal_reserve").to_dataframe().sort_index()
     rows = []
     labels = {
-        "monetary_policy": "Ultimo comunicado de politica monetaria",
+        "monetary_policy": "Último comunicado de política monetária",
         "press_conference": "Press conference (Fed chair)",
         "beige_book": "Beige Book",
-        "minutes": "Ultimas minutas publicadas",
+        "minutes": "Últimas minutas publicadas",
     }
     for doc_type, label in labels.items():
         sub = df[df["doc_type"] == doc_type]

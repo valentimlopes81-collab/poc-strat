@@ -32,7 +32,7 @@ export function nqSnapshot(core: NqCore): AlertSnapshot {
     add('Gamma Wall 0DTE', core.zero_dte.gamma_wall, l.dte0_dominant_ref)
   }
   const asset = l.asset === 'ES' ? 'ES' : 'NQ'
-  return { asset, time: l.as_of_utc, price: l.price, gex: l.gex_total_b, near: NEAR[asset], unit: 'pts', levels }
+  return { asset, time: l.price_time_utc ?? l.as_of_utc, price: l.price, gex: l.gex_total_b, near: NEAR[asset], unit: 'pts', levels }
 }
 
 const dist = (s: AlertSnapshot, d: number) => (s.unit === '$' ? `$${fmt(Math.abs(d))}` : `${fmt(Math.abs(d))}${s.unit}`)
@@ -107,7 +107,7 @@ function beep() {
 }
 
 /**
- * Runs the alert rules on every live refresh while the terminal is open.
+ * Runs the alert rules on every price or options refresh while the terminal is open.
  * Alerts are kept in this browser only. With `notify` on, each new alert
  * also raises a desktop notification and a short tone.
  */

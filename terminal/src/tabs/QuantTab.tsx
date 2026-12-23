@@ -1,3 +1,4 @@
+import { fmtDayMonth } from '../lib/time'
 import { useMemo } from 'react'
 import type { CrossData, MacroData, VolView } from '../api'
 import { CotBar } from '../components/CotBar'
@@ -13,12 +14,12 @@ import { IvSurface3D } from '../components/IvSurface3D'
 import { IvTermStructure } from '../components/IvTermStructure'
 import { LineChart, SERIES_COLORS } from '../components/LineChart'
 import { Panel, PanelGrid, StatRow } from '../components/Panel'
-import { ScorecardTable } from '../components/ScorecardTable'
+import { BiasTable } from '../components/BiasTable'
 import type { HistoryRow, VolDay } from '../lib/history'
 import { qqqStrikeLabel } from '../lib/levels'
 import { useJson } from '../lib/useJson'
 import { useLive, type LiveState } from '../lib/useLive'
-import type { CotRow, EconEvent, FomcRow, ScorecardRow } from '../types'
+import type { CotRow, EconEvent, FomcRow, BiasDay } from '../types'
 
 const VOL_POLL_MS = 5 * 60_000
 const MAX_SNAPSHOT_AGE_MS = 36 * 3600_000
@@ -83,7 +84,7 @@ export default function QuantTab({
     [cotHistory],
   )
   const fomc = useJson<FomcRow[]>('/data/fomc.json')
-  const scorecard = useJson<ScorecardRow[]>('/data/scorecard.json')
+  const biasDays = useJson<BiasDay[]>('/data/bias_diaria.json')
   const cross = useLive<CrossData>('/api/cross', { fallback: '/data/snap/cross.json', intervalMs: 15 * 60_000 })
   const nqVol = useLive<VolView>('/api/nq?view=vol', { fallback: '/data/snap/nq_vol.json', intervalMs: VOL_POLL_MS })
   const esVol = useLive<VolView>('/api/es?view=vol', { fallback: '/data/snap/es_vol.json', intervalMs: VOL_POLL_MS })
@@ -100,7 +101,7 @@ export default function QuantTab({
       <PanelGrid cols={3}>
         {c && (
           <Panel title="COT Nasdaq-100" src="CFTC · leveraged funds">
-            <StatRow label="Report week" value={c.report_date} />
+            <StatRow label="Semana do relatório" value={fmtDayMonth(c.report_date)} />
             <CotBar cot={c} />
             <StatRow label="Net" value={`${c.lf_net >= 0 ? '+' : ''}${c.lf_net.toLocaleString('en-US')}`} valueClass={c.lf_net >= 0 ? 'text-term-green' : 'text-term-red'} />
             {c.lf_net_prev != null && (
@@ -119,9 +120,9 @@ export default function QuantTab({
             <EconCalendar events={econ} />
           </Panel>
         )}
-        {scorecard.data && (
-          <Panel title="Scorecard da bias diária" src="quant_bias_scorecard.md" span2>
-            <ScorecardTable rows={scorecard.data} />
+        {biasDays.data && (
+          <Panel title="Bias diária · previsto vs real" src="NQ · amplitude do dia" span2>
+            <BiasTable days={biasDays.data} />
           </Panel>
         )}
         {cotSeries.length > 0 && (
@@ -205,7 +206,7 @@ export default function QuantTab({
           </Panel>
         )}
         {nv?.iv_skew.expiry && (
-          <Panel title="NQ · IV Skew" src={`QQQ · exp. ${nv.iv_skew.expiry.slice(5)}`}>
+          <Panel title="NQ · IV Skew" src={`QQQ · exp. ${fmtDayMonth(nv.iv_skew.expiry)}`}>
             <IvSkew data={{ ...nv.iv_skew, expiry: nv.iv_skew.expiry }} previous={prevVol?.skew} />
           </Panel>
         )}
@@ -222,7 +223,7 @@ export default function QuantTab({
             <IvTermStructure data={ev.iv_term} />
           </Panel>
           {ev.iv_skew.expiry && (
-            <Panel title="ES · IV Skew" src={`SPY · exp. ${ev.iv_skew.expiry.slice(5)}`}>
+            <Panel title="ES · IV Skew" src={`SPY · exp. ${fmtDayMonth(ev.iv_skew.expiry)}`}>
               <IvSkew data={{ ...ev.iv_skew, expiry: ev.iv_skew.expiry }} />
             </Panel>
           )}
