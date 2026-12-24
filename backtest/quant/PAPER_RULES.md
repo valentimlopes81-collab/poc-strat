@@ -100,4 +100,5 @@ O briefing parte sempre do bloco "Resto do terminal" do `scripts/briefing.mjs`, 
 - Regra testada: toque → fecho de 1 min de volta ≥ 0,1k em ≤ 10 min → entrar só com o delta desde o toque a favor.
 - Com os trades reais do QQQ (601 rejeições, nov/2022–dez/2026) não separa: a favor −0,31R, contra −0,19R.
 - Absorção no strike (agressão contra ≥ 10%, volume ≥ 1,5x, preço rejeita): −0,22R contra −0,23R sem ela. Rejeitada.
+- Repetido com o fluxo real do NQ (CME): delta −0,28R contra −0,20R, absorção −0,27R contra −0,22R, iceberg −0,10R (39 trades) contra −0,23R. Nenhum passa.
 - Não usar o delta nem a absorção para entrar nem para saltar entradas. Fica como contexto no terminal. Ver `backtest/edge/README.md`.

@@ -88,3 +88,15 @@ valem os números desta secção.**
 
 Nenhum dos dois passa. Nos níveis ao acaso a absorção dá +0,02R [−0,11; +0,15]. Com os toques antigos a absorção dava −0,10R contra −0,23R: também falhava.
 Não testado: livro de ordens (não vem nos dados), ordens grandes e a leitura discricionária.
+
+## Fluxo real do NQ (CME, Databento): nenhuma regra passa (24/12/2026)
+
+`nq_dados.py`, `nq_fluxo.py`; regras no commit 195f11c, antes dos resultados. Agressor oficial da CME, 601 toques nos strikes, nov/2022–dez/2026. Custo: 29,55 $ de crédito.
+
+| Regra | Com | Sem | Diferença [IC 95%] | 2022–24 com/sem | 2025–26 com/sem |
+|---|---|---|---|---|---|
+| Delta a favor | −0,28R (202) | −0,20R (399) | −0,08R [−0,28; +0,12] | −0,29 / −0,23 | −0,27 / −0,16 |
+| Absorção | −0,27R (101) | −0,22R (494) | −0,06R [−0,31; +0,20] | −0,31 / −0,23 | −0,23 / −0,19 |
+| Iceberg | −0,10R (39) | −0,23R (556) | +0,14R [−0,26; +0,53] | −0,02 / −0,26 | −0,19 / −0,20 |
+
+O iceberg é melhor nos dois períodos, mas por 0,01R no segundo, com média abaixo de zero e 39 trades: não passa. Não testado: livro completo (mbp-10) e a leitura discricionária.
