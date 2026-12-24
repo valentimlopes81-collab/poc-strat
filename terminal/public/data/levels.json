@@ -1,10 +1,10 @@
 [
   {
     "asset": "NQ",
-    "as_of_utc": "2026-12-24T14:16:00Z",
-    "price": 28227,
-    "price_ref": "QQQ ≈679,1 (estimado pelo NQ, rácio 41,57)",
-    "price_qqq": 679.1,
+    "as_of_utc": "2026-12-24T14:34:00Z",
+    "price": 28293,
+    "price_ref": "QQQ 680,64 às 9:34 ET (NQ estimado, rácio 41,57)",
+    "price_qqq": 680.64,
     "gex_total_b": 3.17,
     "gex_regime": "Positivo (+3,17B)",
     "dex_total_b": null,
@@ -23,12 +23,12 @@
     "vix_change_pct": -1.2,
     "vix_reading": "Compressão: 27% abaixo da média 20d (21,36), novo mínimo da descida",
     "bias": "VIX 15,49 (−1,2%). Gamma positivo (+3,17B; 0DTE +1,77B), ainda positivo aos 670,5. Amplitude esperada 1,88% vs mediana 2,79% → ABAIXO. P(|r|>1,5%) 12%. Faixa ≈ 673,1–685,8 QQQ. Fade do 1.º toque, k 1,87 QQQ.",
-    "note": "Snapshot de GEX das 6:53 ET. Hoje a bolsa fecha às 13:00 ET: volume baixo. O NQ já esteve ≈680,2 QQQ antes da abertura.",
+    "note": "Snapshot de GEX das 6:53 ET. Hoje a bolsa fecha às 13:00 ET: volume baixo. O NQ já esteve ≈680,2 QQQ antes da abertura. 9:34 ET: a vela de abertura atravessou os 680 (máx. 681,25) e a B ficou anulada. O GEX continua a ser o das 6:53 ET.",
     "scenarios": [
       "A+ LONG fade 675,00 QQQ ≈ 28.058 (zona 674–675) · SL 673,53 ≈ 27.997 · TP1 677 ≈ 28.141 · TP2 679 ≈ 28.224 · TP3 680 ≈ 28.266 · 2 MNQ ($244)",
-      "B SHORT fade 680,00 QQQ ≈ 28.266 (zona 680–681) · SL 681,47 ≈ 28.327 · TP1 677,74 ≈ 28.172 · TP2 677 ≈ 28.141 · TP3 675 ≈ 28.058 · 1 MNQ ($122)"
+      "B SHORT 680: ANULADA às 9:31 ET (a vela de abertura atravessou o nível)"
     ],
-    "confirmation": "1.º toque depois das 9:30 ET: 675 vindo de cima (A+), 680 vindo de baixo (B). Se a vela de abertura atravessar o nível, a play fica anulada."
+    "confirmation": "Só a A+ continua válida: 1.º toque nos 675 vindo de cima, até às 11:30 ET."
   },
   {
     "asset": "ES",

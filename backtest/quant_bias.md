@@ -421,3 +421,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 17:34 UTC 23/12:** QQQ 672,57, NQ ≈27.959 · gamma + (GEX +2,73B; snapshot 12:24 ET) · VIX 16,34 · 0DTE: Gamma Wall/Call Res 673 (antes 670), Put Sup 665 · Call Wall 670 · Put Wall 665 · ZG 668. ES: strikes sem mudança (730/726/723), GEX +9,53B. Janela fechada, sem plays novas. Alerta (d).
 
 **Check 18:34 UTC 23/12:** QQQ 674,44, NQ ≈28.022 · gamma + (GEX +3,44B; snapshot 13:24 ET) · VIX 16,14 · 0DTE: Gamma Wall/Call Res 675 (antes 673), Put Sup 665 · Call Wall 675 (antes 670) · Put Wall 665 · ZG 668,2. ES: Gamma Wall/Call Res/Call Wall 734 (antes 730), GEX +11,39B. Janela fechada, sem plays novas. Alerta (d).
+
+**Check 14:34 UTC 24/12:** QQQ 680,64, NQ ≈28.293 · gamma + (GEX +3,17B; snapshot 6:53 ET, sem ciclo novo desde então) · VIX 15,49 · 0DTE: Gamma Wall/Call Res 680, Put Sup 660 · Call Wall 680 · Put Wall 665 · ZG 668,5. B (short 680) ANULADA: abriu a 679,04 e a vela de abertura atravessou o nível às 9:31 ET (máx. 681,25 até às 9:34; SL 681,47 não tocado). Seguir como trade sombra. A+ (long 675) à espera.
