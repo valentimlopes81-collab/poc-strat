@@ -48,7 +48,8 @@ do ETF** e não o Volume Profile.
   edge medido (62% / 59%).
 - **VAH e VAL ficam de fora:** a VAL ficou abaixo do placebo e a VAH não foi significativa. A
   dificuldade em conjugá-las com o GEX era real.
-- **Edge dos strikes de GEX ainda não medido:** o paper só testou o Volume Profile contra placebo.
+- **Medido a 24/12 (`backtest/edge/README.md`):** versão mecânica sem edge na era 0DTE (551 trades, −0,12R por trade; fade igual ao placebo). O que falta medir é a execução discricionária, em forward test.
+- **Nota anterior a esse teste:** o paper só testou o Volume Profile contra placebo.
   O terminal grava todos os dias os strikes e as plays antes da abertura
   (`terminal/public/data/history/session_plays.json`). Com 40–60 sessões corre-se o mesmo teste de
   1.º toque com placebo. Até lá, nunca apresentar estas plays como tendo edge demonstrado.
