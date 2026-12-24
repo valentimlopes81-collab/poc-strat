@@ -35,7 +35,7 @@ for d, (o, h, l, c, k, sl, neg, lv) in sess.items():
                 if dr * (c[e] - L) >= .1 * k:
                     s = max(dr * (c[e] - (L - dr * (ext + .1 * k))), .25 * k)
                     R, sym, mae = exits(h, l, c, e + 1, c[e], dr, s)
-                    r = dict(d=d, kind=kind, neg=neg, dir=dr, R=R, sym=sym, L=float(L), j=j, e=e)
+                    r = dict(d=d, kind=kind, neg=neg, dir=dr, R=R, sym=sym, L=float(L), j=j, e=e, k=k)
                     if ok:
                         r['flow'] = dr * dl[j:e + 1].sum() / max(vol[j:e + 1].sum(), 1e-9)
                         r['pre'] = dr * dl[max(j - 5, 0):j].sum() / max(vol[max(j - 5, 0):j].sum(), 1e-9)

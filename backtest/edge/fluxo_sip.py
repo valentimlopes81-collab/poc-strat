@@ -19,13 +19,13 @@ BAD = set('BWZ4PQMHLCNRTUV79G')
 lock, nxt = threading.Lock(), [0.0]
 
 
-def get(kind, a, b):
+def get(kind, a, b, **mais):
     tok = None
     while True:
         with lock:
             t = max(time.time(), nxt[0]); nxt[0] = t + 60 / 185
         time.sleep(max(0, t - time.time()))
-        q = dict(start=a, end=b, limit=10000, feed='sip', **({'page_token': tok} if tok else {}))
+        q = dict(start=a, end=b, limit=10000, feed='sip', **mais, **({'page_token': tok} if tok else {}))
         for k in range(5):
             try:
                 r = json.load(urllib.request.urlopen(U + kind + '?' + urllib.parse.urlencode(q), timeout=40)); break
