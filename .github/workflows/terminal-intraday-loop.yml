@@ -11,7 +11,7 @@ name: Terminal intraday loop
 # das poucas coisas que o token pode disparar). Os crons abaixo são só arranque e
 # rede de segurança; a concorrência garante que só há um ciclo de cada vez.
 #
-# Snapshot a cada 10 min; fluxo de opções (Net Drift) recolhido a cada minuto. Um só
+# Snapshot a cada 10 min; fluxo de opções (Net Drift) recolhido a cada minuto; order flow em contínuo (tape.mjs). Um só
 # push a cada 10 min, com tudo: cada push conta como um deployment no Vercel mesmo quando
 # o ignoreCommand o salta, e o plano gratuito corta aos 100 por dia (~53 com este ritmo).
 
@@ -57,7 +57,10 @@ jobs:
           started=$(date +%s)
           et_hhmm() { TZ=America/New_York date +%H%M; }
           et_dow() { TZ=America/New_York date +%u; }
+          tape_pid=
           commit_data() {
+            # o gravador escreve fora do repo, porque o rebase não pode apanhar ficheiros a mudar
+            mkdir -p terminal/public/data/tape; cp "$RUNNER_TEMP"/tape/*.json terminal/public/data/tape/ 2>/dev/null || true
             git add terminal/public/data
             git diff --cached --quiet || git commit -q -m "chore: intraday terminal snapshot [skip ci]"
           }
@@ -83,12 +86,17 @@ jobs:
                 git fetch -q origin "$BRANCH" && { git rebase -q "origin/$BRANCH" || { git rebase --abort; git reset -q --hard "origin/$BRANCH"; }; }
                 (cd terminal && node scripts/snapshot.mjs) || echo "snapshot com falhas (mantém as cópias anteriores)"
               fi
+              # order flow dos perpétuos em contínuo; se morrer, volta a arrancar no minuto seguinte
+              if [ "$((10#$now))" -ge 925 ] && [ "$((10#$now))" -lt 1605 ] && ! kill -0 "${tape_pid:-x}" 2>/dev/null; then
+                (cd terminal && exec node scripts/tape.mjs "$RUNNER_TEMP/tape") & tape_pid=$!
+              fi
               (cd terminal && node scripts/flow.mjs QQQ) || echo "flow com falhas"
               if [ $((tick % 10)) -eq 0 ]; then commit_push; fi
               tick=$((tick + 1))
             fi
             sleep $(( 60 - ( $(date +%s) - t0 ) % 60 ))
           done
+          kill "${tape_pid:-x}" 2>/dev/null || true
 
       - name: Relaunch if the session is still running
         if: always()

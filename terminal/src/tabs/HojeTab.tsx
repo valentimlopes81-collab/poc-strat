@@ -7,6 +7,7 @@ import { BreakdownByStrike } from '../components/BreakdownByStrike'
 import { GexDepthChart } from '../components/GexDepthChart'
 import { GexProfile } from '../components/GexProfile'
 import { Badge, Panel, PanelGrid, Segmented, StatRow } from '../components/Panel'
+import { OrderFlow } from '../components/OrderFlow'
 import { PlanoDoDia } from '../components/PlanoDoDia'
 import { PlaysDoDia } from '../components/PlaysDoDia'
 import { SectionNav, type Section } from '../components/SectionNav'
@@ -323,7 +324,8 @@ function MissingFeeds({ feeds }: { feeds: Array<{ label: string; state: LiveStat
 
 const SECTIONS: Section[] = [
   { id: 'plays', label: 'Plays' },
-  { id: 'fluxo', label: 'Fluxo' },
+  { id: 'orderflow', label: 'Order flow' },
+  { id: 'fluxo', label: 'Opções' },
   { id: 'plano', label: 'Plano' },
   { id: 'alertas', label: 'Alertas' },
   { id: 'preco', label: 'Gráficos' },
@@ -377,6 +379,11 @@ export function HojeTab({
       <PanelGrid id="plays">
         <Panel title="Plays do Dia" src="setups numéricos do paper · entrada / stop / alvos / tamanho · atualiza a cada minuto · nunca sinal isolado">
           <PlaysDoDia nq={nqPlays} es={esPlays} nqQuote={nqQuote} esQuote={esQuote} />
+        </Panel>
+      </PanelGrid>
+      <PanelGrid id="orderflow">
+        <Panel title="Order flow nos strikes" src="perpétuos do Nasdaq-100 (Hyperliquid) e do QQQ (OKX) · ao vivo · não é o livro da CME">
+          <OrderFlow plays={nqPlays.data} />
         </Panel>
       </PanelGrid>
       <PanelGrid id="fluxo">

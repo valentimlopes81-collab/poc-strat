@@ -26,3 +26,24 @@ Regras escritas antes de ver resultados (ver o cabeçalho de `backtest_edge.py`)
 ## Repetir
 Dados: github.com/Darthh/Nasdaq-QQQ-Options-Data (cadeias MIT de P. Dubach e oceanyang2024; preços HistData/Dukascopy/Yahoo, com os termos de cada fonte). `m1.parquet` é a junção dos ficheiros `qqq/qqq-m1`.
 `python3 levels_history.py <repo> m1.parquet levels.json && python3 backtest_edge.py levels.json m1.parquet trades.csv`
+
+## Confirmação no nível, com e sem order flow (24/12/2026)
+
+`confirmacao.py`. Regra escrita antes de ver resultados: 1.º toque entre as 9:35 e as 11:30 ET; nos 10 min seguintes, 1.º fecho de 1 min
+de volta a pelo menos 0,1k do nível, sem ter passado mais de 1k para lá; entrada nesse fecho; SL no extremo + 0,1k (mínimo 0,25k); metade a
+1,4R e BE, resto a 2,7R; custo 0,03 QQQ. Fluxo = compras − vendas agressoras do perpétuo QQQUSDT (Binance), do toque até à confirmação.
+
+| Amostra | n | R médio [IC 95%] | chega a +1R |
+|---|---|---|---|
+| Só preço, strikes, nov/2022–dez/2026 | 588 | −0,19 [−0,28; −0,09] | 46,1% |
+| Só preço, níveis ao acaso | 1504 | −0,08 [−0,15; −0,02] | 47,3% |
+| Strikes, mai–dez 2026, sem filtro | 69 | −0,22 [−0,48; +0,04] | 49,3% |
+| Strikes, fluxo a favor | 31 | +0,05 [−0,36; +0,45] | 58,1% |
+| Strikes, fluxo contra | 38 | −0,44 [−0,77; −0,10] | 42,1% |
+| Ao acaso, fluxo a favor | 155 | +0,06 [−0,15; +0,28] | 49,0% |
+| Ao acaso, fluxo contra | 219 | 0,00 [−0,17; +0,18] | 47,9% |
+
+Leitura: a rejeição só por preço não chega. O fluxo separa os trades nos strikes, mas em 69 casos e sem o mesmo efeito nos níveis ao acaso, por
+isso é uma hipótese para o forward test e não um edge provado. O fluxo é de um perpétuo que segue o QQQ, não da CME, e antes de junho tinha
+pouco volume. O terminal usa outros dois mercados (Hyperliquid e OKX), porque a API ao vivo da Binance não responde a partir de todos os sítios:
+a equivalência entre eles não foi medida. `terminal/scripts/tape.mjs` grava esse fluxo em `terminal/public/data/tape/`.

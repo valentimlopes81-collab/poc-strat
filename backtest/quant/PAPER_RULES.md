@@ -94,3 +94,9 @@ O briefing parte sempre do bloco "Resto do terminal" do `scripts/briefing.mjs`, 
 - **Contexto:** vanna/charm, IV e skew face ao dia anterior, Net Drift da última sessão, ES a confirmar ou a contradizer, cross-asset, calendário, COT.
 - **Limites:** isto escolhe e filtra níveis; não cria uma bias direcional. O Net Drift é uma estimativa e o edge destas confluências ainda não foi medido. Um painel INDISPONÍVEL ou antigo diz-se, não se omite.
 - **Registo:** anotar as famílias da zona da A+ na linha do dia, para se poder medir mais tarde se mais confluência dá melhor resultado.
+
+## Order flow como confirmação (em teste desde 28/12/2026)
+
+- O strike é o mapa. A confirmação é: toque → fecho de 1 min de volta ≥ 0,1k em ≤ 10 min, sem passar mais de 1k → ver o fluxo desde o toque.
+- Fluxo contra a entrada: não entrar. Fluxo a favor: entrada permitida, com o SL no extremo + 0,1k.
+- Registar as duas versões (com e sem filtro) em cada toque. Só se conclui com pelo menos 100 toques; hoje há 69 (ver `backtest/edge/README.md`).

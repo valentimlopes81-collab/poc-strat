@@ -1,4 +1,4 @@
-// GET /api/candles?symbol=nq|es|vix|dxy&tf=5m|15m|1h|1d
+// GET /api/candles?symbol=nq|es|vix|dxy|qqq&tf=1m|5m|15m|1h|1d
 // GET /api/candles?symbol=qqqflow|spyflow  -> today's ETF 5m bars with options call/put volume
 // Sources: Yahoo chart (NQ=F, ES=F, ^VIX, DXY), Cboe (ETF options volume).
 
@@ -7,15 +7,16 @@ import { sendError, sendJson } from './_lib/http.js'
 import { parseNyNaive } from './_lib/time.js'
 import { fetchChart } from './_lib/yahoo.js'
 
-const YAHOO_SYMBOL = { nq: 'NQ=F', es: 'ES=F', vix: '^VIX', dxy: 'DX-Y.NYB' }
+const YAHOO_SYMBOL = { nq: 'NQ=F', es: 'ES=F', vix: '^VIX', dxy: 'DX-Y.NYB', qqq: 'QQQ' }
 const FLOW_ETF = { qqqflow: 'QQQ', spyflow: 'SPY' }
 const YAHOO_TF = {
+  '1m': ['1d', '1m'],
   '5m': ['5d', '5m'],
   '15m': ['1mo', '15m'],
   '1h': ['3mo', '1h'],
   '1d': ['1y', '1d'],
 }
-const TF_SECONDS = { '5m': 300, '15m': 900, '1h': 3600 }
+const TF_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600 }
 
 // Yahoo appends the live print as an extra row stamped with the trade time
 // rather than the bar open; fold it into its bar so every row sits on the grid.
