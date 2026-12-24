@@ -67,3 +67,24 @@ Só foi testado o delta líquido do toque à confirmação, com esta entrada e e
 
 O fluxo do perpétuo também não serve de substituto do real: em 443 toques (mai–dez 2026) o sinal do delta da Binance e o do QQQ coincidem em 51%
 (Spearman 0,08). Para Hyperliquid e OKX, os do terminal, não foi medido.
+
+## Correção de preços e absorção (24/12/2026): resultados finais
+
+O ficheiro de 1 min usado até aqui não era o preço de bolsa: desvio mediano de 0,07 QQQ em 2026 e até 0,41 no percentil 95, quase constante dentro do dia.
+`precos_sip.py` traz as velas reais (Alpaca SIP; 20:00–4:00 ET continua do ficheiro antigo). **As tabelas das secções anteriores usam os preços antigos;
+valem os números desta secção.**
+
+- Backtest base, era 0DTE: −0,13R [−0,23; −0,02], 560 trades (antes −0,12R). Gamma+ −0,11R (439), gamma− −0,20R (121). Conclusão igual.
+- Rejeição só por preço: strikes −0,23R [−0,32; −0,13] (601); níveis ao acaso −0,09R [−0,15; −0,02] (1564).
+
+`absorcao.py` (regra no commit 0139ecb, antes dos resultados): agressão ≥ 10% contra a entrada na zona do strike, volume ≥ 1,5x o normal, preço rejeita.
+
+| Strikes | Com | Sem | Diferença [IC 95%] |
+|---|---|---|---|
+| Absorção, total | −0,22R (167) | −0,23R (434) | +0,01R [−0,21; +0,24] |
+| Absorção, 2022–24 | −0,32R (108) | −0,22R (230) | −0,11R [−0,37; +0,18] |
+| Absorção, 2025–26 | −0,02R (59) | −0,24R (204) | +0,22R [−0,13; +0,58] |
+| Delta a favor, total | −0,31R (182) | −0,19R (419) | −0,13R [−0,33; +0,09] |
+
+Nenhum dos dois passa. Nos níveis ao acaso a absorção dá +0,02R [−0,11; +0,15]. Com os toques antigos a absorção dava −0,10R contra −0,23R: também falhava.
+Não testado: livro de ordens (não vem nos dados), ordens grandes e a leitura discricionária.

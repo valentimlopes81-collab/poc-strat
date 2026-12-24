@@ -154,8 +154,8 @@ export function OrderFlow({ plays }: { plays: PlaysResp | null }) {
         </div>
       </div>
       <p className="mt-2 text-[10px] text-term-muted">
-        Delta = compras agressoras − vendas agressoras. Ao vivo enquanto a página está aberta; o resto da sessão vem do gravador do GitHub, com cerca de 10 minutos de atraso. O delta por strike conta só o que esta página ouviu. Testado com os trades reais do QQQ (588 rejeições
-        desde novembro de 2022), o fluxo não separou os bons dos maus trades: a favor −0,24R, contra −0,16R. E o fluxo dos perpétuos
+        Delta = compras agressoras − vendas agressoras. Ao vivo enquanto a página está aberta; o resto da sessão vem do gravador do GitHub, com cerca de 10 minutos de atraso. O delta por strike conta só o que esta página ouviu. Testado com os trades reais do QQQ (601 rejeições
+        desde novembro de 2022), o fluxo não separou os bons dos maus trades: a favor −0,31R, contra −0,19R. E o fluxo dos perpétuos
         não replica o do QQQ: o da Binance só teve o mesmo sinal em 51% dos toques. Não uses este painel para confirmar nem para saltar entradas.
       </p>
     </div>
