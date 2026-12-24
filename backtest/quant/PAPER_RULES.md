@@ -95,8 +95,8 @@ O briefing parte sempre do bloco "Resto do terminal" do `scripts/briefing.mjs`, 
 - **Limites:** isto escolhe e filtra níveis; não cria uma bias direcional. O Net Drift é uma estimativa e o edge destas confluências ainda não foi medido. Um painel INDISPONÍVEL ou antigo diz-se, não se omite.
 - **Registo:** anotar as famílias da zona da A+ na linha do dia, para se poder medir mais tarde se mais confluência dá melhor resultado.
 
-## Order flow como confirmação (em teste desde 28/12/2026)
+## Order flow como confirmação: testado e rejeitado (24/12/2026)
 
-- O strike é o mapa. A confirmação é: toque → fecho de 1 min de volta ≥ 0,1k em ≤ 10 min, sem passar mais de 1k → ver o fluxo desde o toque.
-- Fluxo contra a entrada: não entrar. Fluxo a favor: entrada permitida, com o SL no extremo + 0,1k.
-- Registar as duas versões (com e sem filtro) em cada toque. Só se conclui com pelo menos 100 toques; hoje há 69 (ver `backtest/edge/README.md`).
+- Regra testada: toque → fecho de 1 min de volta ≥ 0,1k em ≤ 10 min → entrar só com o delta desde o toque a favor.
+- Com os trades reais do QQQ (588 rejeições, nov/2022–dez/2026) não separa: a favor −0,24R, contra −0,16R, nos dois períodos.
+- Não usar o delta para entrar nem para saltar entradas. Fica como contexto no terminal. Ver `backtest/edge/README.md`.

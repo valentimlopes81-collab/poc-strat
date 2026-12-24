@@ -47,3 +47,23 @@ Leitura: a rejeição só por preço não chega. O fluxo separa os trades nos st
 isso é uma hipótese para o forward test e não um edge provado. O fluxo é de um perpétuo que segue o QQQ, não da CME, e antes de junho tinha
 pouco volume. O terminal usa outros dois mercados (Hyperliquid e OKX), porque a API ao vivo da Binance não responde a partir de todos os sítios:
 a equivalência entre eles não foi medida. `terminal/scripts/tape.mjs` grava esse fluxo em `terminal/public/data/tape/`.
+
+## Fluxo real do QQQ (Alpaca, SIP): o filtro não resiste (24/12/2026)
+
+`fluxo_sip.py`, `analisa_sip.py`, `valida_tick.py`. Mesmas entradas; regra e análise no commit 423a55e, antes dos resultados. Agressor pela tick rule em
+trades em bolsa.
+
+| Strikes | A favor | Contra | Diferença [IC 95%] |
+|---|---|---|---|
+| Todos (588) | −0,24R (214) | −0,16R (374) | −0,08R [−0,28; +0,12] |
+| 2022–24 | −0,22R (112) | −0,12R (223) | −0,10R [−0,37; +0,18] |
+| 2025–26 | −0,26R (102) | −0,22R (151) | −0,04R [−0,33; +0,26] |
+| Níveis ao acaso (1504) | −0,10R (528) | −0,08R (976) | −0,02R [−0,16; +0,12] |
+
+Falha o critério fixado (separar nos dois períodos). O resultado do perpétuo da Binance (69 trades) acima não se confirma. Com os trades fora de bolsa a
+diferença é +0,07R [−0,13; +0,27]: também nada. Em gamma positivo dá +0,24R [−0,05; +0,54], mas é um corte entre muitos e a favor continua em −0,02R.
+A tick rule acerta o lado de 78% do volume e o sinal do delta em 79% de 14 minutos comparados com o bid/ask, o que dilui o efeito mas não o inverte.
+Só foi testado o delta líquido do toque à confirmação, com esta entrada e estas saídas; footprint, tamanho dos trades e livro de ordens não foram.
+
+O fluxo do perpétuo também não serve de substituto do real: em 443 toques (mai–dez 2026) o sinal do delta da Binance e o do QQQ coincidem em 51%
+(Spearman 0,08). Para Hyperliquid e OKX, os do terminal, não foi medido.
