@@ -8,10 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - run: |
-          g() { echo "== $1"; curl -s -m 20 --compressed -w '\n%{http_code} %{size_download}\n' -H 'accept: application/json' -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36' "$1" | cut -c1-1100; }
-          B=https://api.nasdaq.com/api/quote
-          g "$B/QQQ/realtime-trades?limit=20&fromTime=09:30"
-          g "$B/QQQ/realtime-trades?limit=100000&fromTime=10:00" | cut -c1-600
-          g "$B/QQQ/realtime-trades?limit=5"
-          g "$B/QQQ/info?assetclass=etf"
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: node terminal/scripts/tape-probe.mjs
