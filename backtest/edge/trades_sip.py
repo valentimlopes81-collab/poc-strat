@@ -14,6 +14,10 @@ for d, ms in need.items():
     for m in ms[1:] + [10 ** 6]:
         if m != b + 1: jobs.append((d, a, b)); a = m
         b = m
+tem = {}
+for f in os.listdir(ARG[1]):
+    if f.endswith('.parquet'): d, a, b = f[:-8].split('_'); tem.setdefault(d, []).append((int(a), int(b)))
+jobs = [(d, a, b) for d, a, b in jobs if not any(x <= a and b <= y for x, y in tem.get(d, []))]
 random.Random(1).shuffle(jobs); print(len(jobs), 'blocos', flush=True)
 
 
