@@ -6,11 +6,11 @@ sem ter passado mais de k para la do nivel. Entrada nesse fecho.
 SL = extremo desde o toque + 0,1k (minimo 0,25k). Metade a 1,4R e BE; resto a 2,7R. Custo 0,03 QQQ.
 Fluxo = compras - vendas agressoras (perpetuo QQQUSDT, Binance), desde o toque ate a confirmacao:
   a favor = delta com o sinal da entrada; absorcao = delta CONTRA a entrada e mesmo assim o preco rejeita.
-Uso: python3 confirmacao.py <levels.json> <m1.parquet> <bn.parquet>
+Uso: python3 confirmacao.py <levels.json> <m1.parquet> <bn.parquet> [toques.csv]
 """
 import sys
 import numpy as np, pandas as pd
-A = sys.argv[1:4]
+A = sys.argv[1:5]
 sys.argv = ['x', A[0], A[1], '/dev/null']
 src = open(__file__.replace('confirmacao.py', 'backtest_edge.py')).read()
 exec(src[:src.index("rows, cand = [], []")] + "rows, cand = [], []\n" + src[src.index("sess = {}\n"):src.index("T = pd.DataFrame(rows)")].replace("NPLA", "0"))
@@ -35,12 +35,13 @@ for d, (o, h, l, c, k, sl, neg, lv) in sess.items():
                 if dr * (c[e] - L) >= .1 * k:
                     s = max(dr * (c[e] - (L - dr * (ext + .1 * k))), .25 * k)
                     R, sym, mae = exits(h, l, c, e + 1, c[e], dr, s)
-                    r = dict(d=d, kind=kind, neg=neg, dir=dr, R=R, sym=sym)
+                    r = dict(d=d, kind=kind, neg=neg, dir=dr, R=R, sym=sym, L=float(L), j=j, e=e)
                     if ok:
                         r['flow'] = dr * dl[j:e + 1].sum() / max(vol[j:e + 1].sum(), 1e-9)
                         r['pre'] = dr * dl[max(j - 5, 0):j].sum() / max(vol[max(j - 5, 0):j].sum(), 1e-9)
                     out.append(r); break
 T = pd.DataFrame(out)
+if len(A) > 3: T.to_csv(A[3], index=False)
 
 
 def boot(x, n=3000):
