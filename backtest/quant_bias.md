@@ -441,3 +441,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 16:34 UTC 28/12 (snapshot 16:26):** QQQ 675,05, NQ ≈28.009 · REGIME VIROU: gamma − (GEX −0,43B; 0DTE −0,99B), com o preço em cima do ZG 675,0 · VIX 16,32 · 0DTE: Gamma Wall/Put Sup 670, Call Res 683 · Call Wall 680 · Put Wall 660. ES sem mudanças: 736/736/737, Call Wall 750, Put Wall 720, GEX +6,75B. Janela fechada às 11:30 ET (672,19–677,30): A+ e B sem toque, 0 trades. Alerta (c).
 
 **Check 17:34 UTC 28/12 (snapshot 17:26):** QQQ 675,68, NQ ≈28.088 · REGIME VOLTOU a gamma + frágil (GEX +0,41B; 0DTE −0,68B), ainda junto do ZG 675,2 · VIX 16,03 · 0DTE: Gamma Wall/Put Sup 677 (antes 670), Call Res 683 · Call Wall 680 · Put Wall 660. ES: 736/736/737, Call Wall 750, Put Wall 737 (antes 720; puts 0DTE), GEX +8,45B. Janela fechada, sem plays. Alerta (c) e (d).
+
+**Check 18:34 UTC 28/12 (snapshot 18:26):** QQQ 677,30, NQ ≈28.088 (com 10 min de atraso) · gamma + (GEX +0,46B; 0DTE −0,68B) · VIX 15,85 · 0DTE: Gamma Wall/Put Sup 677, Call Res 683 · Call Wall 680 · Put Wall 660 · ZG 675,2. ES sem mudanças: 736/736/737, Call Wall 750, Put Wall 737, GEX +8,19B. Janela fechada, sem plays. Sem alerta.
