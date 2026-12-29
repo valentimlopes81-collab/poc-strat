@@ -1,8 +1,8 @@
 //@version=6
-indicator("Níveis rápidos", overlay = true, max_lines_count = 100, max_boxes_count = 100)
+indicator("Níveis rápidos", overlay = true, max_lines_count = 100, max_boxes_count = 100, max_labels_count = 100)
 
-// Um nível por linha, ou separados por espaço ou vírgula. Aceita 675.5 e 675,5.
-string niveisTxt = input.text_area("675\n672\n670\n668\n660", "Níveis")
+// Um nível por linha: preço, espaço, nome. Exemplo: 660 put wall
+string niveisTxt = input.text_area("675 nome\n672 nome\n670 nome\n668 nome\n660 put wall", "Níveis (preço nome)")
 float  zeroGamma = input.float(667.08, "Zero gamma (0 = esconder)", step = 0.01)
 float  meiaZona  = input.float(0.20, "Meia largura da zona (pontos)", minval = 0, step = 0.05)
 
@@ -12,40 +12,36 @@ color corZona  = input.color(color.new(color.gray, 70), "Zona", group = G)
 color corZG    = input.color(#673ab7, "Zero gamma", group = G)
 color corTexto = input.color(color.white, "Texto", group = G)
 int   grossura = input.int(2, "Grossura da linha", minval = 1, maxval = 4, group = G)
-int   desvio   = input.int(20, "Texto: barras à direita", minval = 0, maxval = 400, group = G)
+int   desvio   = input.int(40, "Texto: barras à direita", minval = 1, maxval = 400, group = G)
 
-// "675,5" é um decimal; "675,672,670" são três níveis.
-lerNiveis(string txt) =>
-    array<float> saida = array.new<float>()
-    string limpo = str.replace_all(str.replace_all(str.replace_all(txt, "\n", " "), ";", " "), ", ", " ")
-    for parte in str.split(limpo, " ")
-        array<string> p = str.split(parte, ",")
-        if p.size() == 2 and str.length(p.get(1)) > 0 and str.length(p.get(1)) <= 2
-            float v = str.tonumber(p.get(0) + "." + p.get(1))
-            if not na(v)
-                saida.push(v)
-        else
-            for s in p
-                float v = str.tonumber(s)
-                if not na(v)
-                    saida.push(v)
-    saida
+var array<line>  linhas = array.new<line>()
+var array<label> textos = array.new<label>()
 
-var bool  feito = false
-var label txtZG = na
+desenhar(float n, string nome, color cor, bool zona) =>
+    if zona and meiaZona > 0
+        box.new(bar_index - 1, n + meiaZona, bar_index, n - meiaZona, border_color = color.new(corZona, 100), bgcolor = corZona, extend = extend.both)
+    linhas.push(line.new(bar_index - 1, n, bar_index + desvio, n, color = cor, width = grossura, extend = nome == "" ? extend.both : extend.left))
+    textos.push(label.new(bar_index + desvio, n, nome, style = label.style_label_left, color = color.new(cor, 100), textcolor = corTexto, text_formatting = text.format_bold + text.format_italic))
+
+var bool feito = false
 
 if barstate.islast
     if not feito
         feito := true
-        for n in lerNiveis(niveisTxt)
-            if meiaZona > 0
-                box.new(bar_index - 1, n + meiaZona, bar_index, n - meiaZona, border_color = color.new(corZona, 100), bgcolor = corZona, extend = extend.both)
-            line.new(bar_index - 1, n, bar_index, n, color = corLinha, width = grossura, extend = extend.both)
+        for linhaTxt in str.split(niveisTxt, "\n")
+            string t = str.trim(linhaTxt)
+            int    e = str.pos(t, " ")
+            string precoTxt = na(e) ? t : str.substring(t, 0, e)
+            string nome     = na(e) ? "" : str.trim(str.substring(t, e))
+            float  preco    = str.tonumber(str.replace_all(precoTxt, ",", "."))
+            if not na(preco)
+                desenhar(preco, nome, corLinha, true)
         if zeroGamma > 0
-            line.new(bar_index - 1, zeroGamma, bar_index, zeroGamma, color = corZG, width = grossura, extend = extend.both)
-            txtZG := label.new(bar_index + desvio, zeroGamma, "zero gamma", style = label.style_label_lower_left, color = color.new(corZG, 100), textcolor = corTexto, text_formatting = text.format_bold + text.format_italic)
-    if not na(txtZG)
-        label.set_x(txtZG, bar_index + desvio)
+            desenhar(zeroGamma, "zero gamma", corZG, false)
+    for l in linhas
+        l.set_x2(bar_index + desvio)
+    for t in textos
+        t.set_x(bar_index + desvio)
 
 // Etiqueta com o preço do zero gamma na escala da direita
 plot(zeroGamma > 0 ? zeroGamma : na, "Zero gamma (escala)", color = corZG, display = display.price_scale, editable = false)
