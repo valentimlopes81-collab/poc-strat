@@ -451,3 +451,5 @@ mesmo pedindo "hoje". Por isso o desenho é híbrido:
 **Check 16:34 UTC 29/12 (snapshot 16:26):** QQQ 677,01, NQ ≈28.148 · gamma + (GEX +2,35B; 0DTE +0,47B) · VIX 15,72 · 0DTE: Gamma Wall/Call Res 680, Put Sup 675 · Call Wall 680 · Put Wall 660 · ZG 674,7. ES: 739/739, Put Sup 735 (antes 730), Call Wall 750, Put Wall 730, GEX +9,13B. Janela fechada às 11:30 ET (676,38–679,33): A+ (short 680) sem toque, 0 trades. Alerta (d), só ES.
 
 **Check 17:34 UTC 29/12 (snapshot 17:26):** QQQ 676,01, NQ ≈28.085 · gamma + (GEX +1,84B; 0DTE +0,14B) · VIX 15,86 · 0DTE: Gamma Wall/Call Res 680, Put Sup 675 · Call Wall 680 · Put Wall 660 · ZG 674,7. ES sem mudanças: 739/739/735, Call Wall 750, Put Wall 730, GEX +8,19B. Janela fechada, sem plays. Sem alerta.
+
+**Check 18:34 UTC 29/12 (snapshot 18:26):** QQQ 674,46, NQ ≈28.062 · gamma + quase neutro (GEX +0,34B; 0DTE −0,80B), com o preço já abaixo do ZG 674,8 · VIX 15,74 · 0DTE: Gamma Wall 675 (antes 680; −364M), Call Res 680, Put Sup 675 · Call Wall 680 · Put Wall 660. ES: Gamma Wall/Call Res 736 (antes 739), Put Sup 735, Call Wall 750, Put Wall 730, GEX +5,69B. Janela fechada, sem plays. Alerta (d).
