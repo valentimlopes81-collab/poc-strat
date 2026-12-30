@@ -36,6 +36,15 @@
   "hit": true
  },
  {
+  "date": "2026-12-04",
+  "live": false,
+  "call": "ABAIXO",
+  "expected_pct": 2.34,
+  "median_pct": 3.3,
+  "real_pct": 3.37,
+  "hit": false
+ },
+ {
   "date": "2026-12-17",
   "live": true,
   "call": "ABAIXO",
