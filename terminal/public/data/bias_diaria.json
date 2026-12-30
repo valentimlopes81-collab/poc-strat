@@ -45,6 +45,15 @@
   "hit": false
  },
  {
+  "date": "2026-12-07",
+  "live": false,
+  "call": "ABAIXO",
+  "expected_pct": 2.8,
+  "median_pct": 3.3,
+  "real_pct": null,
+  "hit": null
+ },
+ {
   "date": "2026-12-17",
   "live": true,
   "call": "ABAIXO",

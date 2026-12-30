@@ -12,7 +12,7 @@ color corZona  = input.color(color.new(color.gray, 70), "Zona", group = G)
 color corZG    = input.color(#673ab7, "Zero gamma", group = G)
 color corTexto = input.color(color.white, "Texto", group = G)
 int   grossura = input.int(2, "Grossura da linha", minval = 1, maxval = 4, group = G)
-int   desvio   = input.int(40, "Texto: barras à direita", minval = 1, maxval = 400, group = G)
+int   desvio   = input.int(15, "Texto: barras à direita", minval = 1, maxval = 400, group = G)
 
 var array<line>  linhas = array.new<line>()
 var array<label> textos = array.new<label>()
