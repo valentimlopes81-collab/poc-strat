@@ -131,6 +131,15 @@
   "call": "ABAIXO",
   "expected_pct": 1.54,
   "median_pct": 2.51,
+  "real_pct": 2.02,
+  "hit": true
+ },
+ {
+  "date": "2026-12-31",
+  "live": true,
+  "call": "ABAIXO",
+  "expected_pct": 2.17,
+  "median_pct": 2.51,
   "real_pct": null,
   "hit": null
  }

@@ -56,6 +56,15 @@ const [q5, n5, n1d, vix1d, vix5m, gex] = await Promise.all([
   gexCore().catch((e) => ({ error: e.message })),
 ])
 
+// Sem velas do NQ=F (falha do Yahoo a 31/12): usa o pré-mercado do QQQ (desde as 4:00 ET) × rácio
+const semNQ = n5.candles.length === 0
+if (semNQ) {
+  const ref = q5.candles.filter((b) => b.time <= n5.lastTime).at(-1) ?? q5.candles.at(-1)
+  const r = n5.last / ref.close
+  n5.candles = q5.candles.map((b) => ({ ...b, open: b.open * r, high: b.high * r, low: b.low * r, close: b.close * r }))
+  console.log(`!! Yahoo sem velas de NQ=F: ON/Ásia/Londres vêm só do pré-mercado do QQQ (desde as 4:00 ET), rácio ${r.toFixed(3)} estimado do último preço`)
+}
+
 const sq = splitSessions(q5.candles, now)
 const sn = splitSessions(n5.candles, now)
 // o `last` do Yahoo é o fecho regular: antes da abertura usa-se a última vela (com pré-mercado)
