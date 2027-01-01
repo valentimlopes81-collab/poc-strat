@@ -140,7 +140,7 @@
   "call": "ABAIXO",
   "expected_pct": 2.17,
   "median_pct": 2.51,
-  "real_pct": null,
-  "hit": null
+  "real_pct": 2.22,
+  "hit": true
  }
 ]
